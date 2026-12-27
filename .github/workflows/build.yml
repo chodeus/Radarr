@@ -1,0 +1,227 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Merge Sources
+        run: ./build.sh source
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: _src/global.json
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.x
+          cache: yarn
+          cache-dependency-path: _src/yarn.lock
+
+      - name: Compile
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: ./build.sh compile
+
+      - name: Upload Tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: radarr-${{ github.sha }}
+          path: radarr.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # Every branch builds and smoke-tests the image with a read-only token, so a Renovate update is proven before it merges.
+  image:
+    needs: compile
+    runs-on: ubuntu-26.04
+    outputs:
+      image-full:           ${{ steps.meta.outputs.image-full }}
+      image-branch:         ${{ steps.meta.outputs.image-branch }}
+      image-branch-sha:     ${{ steps.meta.outputs.image-branch-sha }}
+      image-branch-version: ${{ steps.meta.outputs.image-branch-version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download Tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: radarr-${{ github.sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Create Metadata
+        id: meta
+        env:
+          BRANCH:     ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          REPOSITORY: ${{ github.repository }}
+          SHA:        ${{ github.sha }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          TAG="${BRANCH//[^A-Za-z0-9._-]/-}"
+          IMAGE="ghcr.io/${REPOSITORY,,}"
+          VERSION=$(jq -re '.version' < meta.json)
+          {
+            echo "image-full=${IMAGE}:${TAG}-${SHA:0:7}-${RUN_NUMBER}-linux-amd64"
+            echo "image-branch=${IMAGE}:${TAG}"
+            echo "image-branch-sha=${IMAGE}:${TAG}-${SHA:0:7}"
+            echo "image-branch-version=${IMAGE}:${TAG}-${VERSION}"
+            echo "meta-created=$(date --utc --date=@"$(git show -s --format=%ct HEAD)" +'%Y-%m-%dT%H:%M:%S.000Z')"
+            echo "meta-source-url=${SERVER_URL}/${REPOSITORY}"
+            echo "meta-docs-url=${SERVER_URL}/${REPOSITORY}/tree/${BRANCH}"
+            echo "meta-version=${VERSION}"
+            echo 'build-args<<EOF'
+            jq -r 'to_entries[] | [(.key | ascii_upcase),.value] | join("=")' < meta.json | grep -v '__COMMAND'
+            echo "PACKAGE_VERSION=${BRANCH}-${VERSION}"
+            echo "IMAGE_STATS=$(jq -n --arg app "$(basename "${IMAGE}")" --arg image "${IMAGE}:${TAG}" --arg revision "${SHA:0:7}" --arg version "${VERSION}" '{app: $app, image: $image, revision: $revision, version: $version}' | base64 -w 0)"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: ./linux-amd64.Dockerfile
+          provenance: false
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          tags: ${{ steps.meta.outputs.image-full }}
+          labels: |
+            org.opencontainers.image.created=${{ steps.meta.outputs.meta-created }}
+            org.opencontainers.image.title=${{ steps.meta.outputs.image-branch }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ steps.meta.outputs.meta-source-url }}
+            org.opencontainers.image.vendor=${{ github.repository_owner }}
+            org.opencontainers.image.documentation=${{ steps.meta.outputs.meta-docs-url }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.meta-version }}
+          build-args: |
+            ${{ steps.meta.outputs.build-args }}
+
+      - name: Smoke Test
+        env:
+          IMAGE: ${{ steps.meta.outputs.image-full }}
+        run: |
+          test_url=$(jq -re '.test_url' < meta.json)
+          exitcode=0
+          docker run --quiet --network host -d --name service "${IMAGE}"
+          curl -fsSL --retry-all-errors --retry 60 --retry-max-time 120 -m 10 -b /dev/shm/cookie "${test_url}" --output /dev/null || exitcode=$?
+          docker logs service > smoketest.log 2>&1
+          exit ${exitcode}
+
+      - name: Save Image
+        if: github.ref == 'refs/heads/custom'
+        env:
+          IMAGE: ${{ steps.meta.outputs.image-full }}
+        run: docker save "${IMAGE}" | gzip > image.tar.gz
+
+      - name: Upload Image
+        if: github.ref == 'refs/heads/custom'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-${{ github.sha }}
+          path: image.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload Results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: results-${{ github.sha }}
+          if-no-files-found: warn
+          path: smoketest.log
+
+  # Only custom gets the write token: it pushes the image the image job tested.
+  publish:
+    needs: image
+    if: github.ref == 'refs/heads/custom'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download Image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: image-${{ github.sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Login to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Image
+        env:
+          IMAGE_FULL: ${{ needs.image.outputs.image-full }}
+        run: |
+          docker load --quiet < image.tar.gz
+          rm image.tar.gz
+          docker push --quiet "${IMAGE_FULL}"
+
+      - name: Tag Image
+        env:
+          IMAGE_FULL:           ${{ needs.image.outputs.image-full }}
+          IMAGE_BRANCH:         ${{ needs.image.outputs.image-branch }}
+          IMAGE_BRANCH_SHA:     ${{ needs.image.outputs.image-branch-sha }}
+          IMAGE_BRANCH_VERSION: ${{ needs.image.outputs.image-branch-version }}
+        run: docker buildx imagetools create --tag "${IMAGE_BRANCH}" --tag "${IMAGE_BRANCH_SHA}" --tag "${IMAGE_BRANCH_VERSION}" "${IMAGE_FULL}"
+
+      - name: Update packages.txt
+        env:
+          IMAGE: ${{ needs.image.outputs.image-full }}
+        run: ./build.sh packages "${IMAGE}"
+
+      - name: Commit packages.txt
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages.txt
+          if git commit -m "Modified: packages.txt [skip ci]"; then
+            git pull --rebase --quiet origin "${BRANCH}"
+            git push origin "HEAD:${BRANCH}"
+          fi
+
+  notify:
+    needs: [compile, image, publish]
+    if: failure()
+    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
+    with:
+      event_type: workflow
+      status: failure
+      title: "❌ Radarr ${{ github.ref == 'refs/heads/custom' && 'image' || 'branch' }} build failed: ${{ github.ref_name }}"
+      description: "${{ github.ref == 'refs/heads/custom' && 'A failure before Tag Image leaves `:custom` on the last good build; a later one means `:custom` moved and packages.txt may be behind. Check the failed step first: if Merge Sources names a branch, rebase it onto develop; a compile failure most often means upstream develop changed code one of meta.json''s `pr_branches` relies on.' || 'This branch never publishes, so the running image is untouched. Check the failed step: a failure a Renovate update caused means fixing or closing its PR.' }}"
+      commit_sha: ${{ github.sha }}
+      needs: ${{ toJSON(needs) }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

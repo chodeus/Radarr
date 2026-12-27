@@ -1,0 +1,107 @@
+name: update
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: update-${{ github.ref_name }}
+
+permissions:
+  actions: write
+  contents: write
+  packages: read
+
+jobs:
+  update:
+    runs-on: ubuntu-26.04
+    # notify words its alert by this; the runner sets outputs for a failed job too.
+    outputs:
+      failed-step: ${{ steps.lookup.outcome == 'failure' && 'lookup' || steps.merge.outcome == 'failure' && 'merge' || steps.commit.outcome == 'failure' && 'commit' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Login to ghcr.io
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update meta.json
+        id: lookup
+        run: ./build.sh update
+
+      # Without this the build fails on the conflict while this job keeps committing
+      # fresh shas every run, so the image silently stops tracking upstream.
+      - name: Verify the PR branch still merges
+        id: merge
+        run: ./build.sh source
+
+      # Fails until the first image exists.
+      - name: Update packages.txt
+        continue-on-error: true
+        env:
+          BRANCH:     ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: ./build.sh packages "ghcr.io/${REPOSITORY,,}:${BRANCH}"
+
+      # A push with this token starts no workflow, so the build is dispatched explicitly.
+      - name: Commit Changes
+        id: commit
+        env:
+          BRANCH:     ${{ github.ref_name }}
+          GH_TOKEN:   ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add meta.json packages.txt
+          if git commit -m "Modified: $(git diff --name-only --staged | paste -sd, - | sed 's/,/, /')"; then
+            git push origin "HEAD:${BRANCH}"
+            gh workflow run build.yml --repo "${REPOSITORY}" --ref "${BRANCH}"
+          fi
+
+  sync-develop:
+    runs-on: ubuntu-26.04
+    steps:
+      # The image reads upstream directly, so nothing else keeps the fork's develop current.
+      # PAT with Workflows write: github.token can't push upstream's workflow-file changes.
+      - name: Fast-forward develop to upstream
+        env:
+          GH_TOKEN:   ${{ secrets.SYNC_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh repo sync "${REPOSITORY}" --branch develop --source Radarr/Radarr
+
+  notify:
+    needs: update
+    if: failure()
+    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
+    with:
+      event_type: workflow
+      status: failure
+      title: "❌ Radarr image update failed: ${{ github.ref_name }}"
+      description: >-
+        ${{ needs.update.outputs.failed-step == 'lookup' && 'Update meta.json failed: a version, branch or base image lookup failed three times, most often because GitHub is briefly down. Nothing was changed, and the next scheduled run tries again. If that fails too, the log names the lookup.'
+        || needs.update.outputs.failed-step == 'merge' && 'Verify the PR branch still merges failed, and the image gets no updates until it passes. If the log names a branch, rebase it onto develop and pin it; if it names a migration, renumber it; if it names a translation key, rebase one of the branches that add it.'
+        || needs.update.outputs.failed-step == 'commit' && 'Commit Changes failed. If the log shows the push went through, start the build workflow by hand: the next update run sees nothing new and will not start it.'
+        || 'The update failed outside its main steps, such as at checkout. Check the log.' }}
+      commit_sha: ${{ github.sha }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+  notify-sync:
+    needs: sync-develop
+    if: failure()
+    uses: chodeus/chodeus-ops/.github/workflows/notify-discord.yml@cbd544d21103cfe854c8e0ec717ee2be4f097ad7 # main
+    with:
+      event_type: workflow
+      status: failure
+      title: "❌ Radarr fork develop sync failed"
+      description: "develop could not be fast-forwarded to Radarr/Radarr. If upstream changed a workflow file, the built-in token cannot push it: run `gh repo sync chodeus/Radarr --branch develop` or use Sync fork on GitHub."
+      commit_sha: ${{ github.sha }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

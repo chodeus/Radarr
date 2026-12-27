@@ -1,0 +1,23 @@
+# Radarr custom build
+
+`ghcr.io/chodeus/radarr:custom` is Radarr's `develop` branch with the changes below merged in, on the [chodeus base image](https://github.com/chodeus/base).
+
+## What it adds to Radarr develop
+
+Nothing yet: the first two changes are in review.
+
+## Running it
+
+- Port 7878, settings and database in `/config`. `PUID`, `PGID`, `UMASK` and `TZ` work as in the base image.
+- It opens an existing Radarr `develop` database: none of the changes adds a migration.
+- The version is Radarr's own, such as `7.2.0`, followed by this repository's build number. Radarr's own builds count higher, so an image older than 14 days can show an "update available" warning.
+- Analytics are off (`Radarr__Log__AnalyticsEnabled=false`), so errors in this build aren't sent to Radarr's developers.
+
+## How the build works
+
+- Each change is its own branch off `develop` in [chodeus/Radarr](https://github.com/chodeus/Radarr), or off the branch it builds on, listed after it. A branch holds only its change, with no review rounds or fork-only files.
+- `meta.json` lists them in `pr_branches`, each at the commit in `pr_shas`. The `update` workflow, every 6 hours, follows Radarr's `develop` and the base image, and a change to either triggers a build. It never moves `pr_shas`, so a branch can be pushed for review without reaching the image.
+- `build.sh source` merges the branches into `develop` in the listed order. If one no longer merges, the build fails and names it; rebase that branch onto `develop`.
+- `build.sh compile` runs Radarr's own `build.sh`. NuGet advisories are logged rather than fatal, because a new one would otherwise stop every image update.
+- Once a branch's review is clean, `./build.sh pin <branch>` records its head in `pr_shas` (adding the branch if it's new) and the push builds the image. To drop a change, remove it from both `pr_branches` and `pr_shas`.
+- Build-only migrations are numbered from 900 so Radarr's own numbers can't collide.

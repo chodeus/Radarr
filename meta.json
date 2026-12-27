@@ -1,0 +1,17 @@
+{
+  "pr_branches": "",
+  "pr_repo": "chodeus/Radarr",
+  "pr_shas": "",
+  "radarr_branch": "develop",
+  "radarr_repo": "Radarr/Radarr",
+  "radarr_sha": "e4072a15adfa6922d3a5732b6a00ccd5cabdf7b9",
+  "radarr_sha__command": "git ls-remote --exit-code \"https://github.com/$(jq -re '.radarr_repo' < meta.json).git\" \"refs/heads/$(jq -re '.radarr_branch' < meta.json)\" | cut -f1",
+  "test_url": "http://localhost:7878/system/status",
+  "upstream_digest": "sha256:e00d8824393d12886d4a1c9ea2faf23c771f6e80466936fcf2e94d52372eace2",
+  "upstream_digest__command": "docker buildx imagetools inspect \"$(jq -re '.upstream_image' < meta.json):$(jq -re '.upstream_tag' < meta.json)\" --format '{{json .Manifest}}' | jq -re '.digest | select(test(\"^sha256:[0-9a-f]{64}$\"))'",
+  "upstream_image": "ghcr.io/chodeus/base",
+  "upstream_tag": "latest",
+  "version": "7.2.0-e4072a1-8b13789",
+  "version__command": "radarr_sha=$(jq -re '.radarr_sha' < meta.json) && pr=$(jq -re '.pr_shas' < meta.json | git hash-object --stdin) && major=$(curl -fsSL \"https://raw.githubusercontent.com/$(jq -re '.radarr_repo' < meta.json)/${radarr_sha}/azure-pipelines.yml\" | sed -n \"s/^ *majorVersion: '\\([0-9.]*\\)'.*/\\1/p\") && test -n \"${major}\" && echo \"${major}-${radarr_sha:0:7}-${pr:0:7}\"",
+  "version_branch": "develop"
+}

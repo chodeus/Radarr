@@ -1,0 +1,5 @@
+cache-page*.json
+meta.json.bak
+_src/
+radarr.tar.gz
+smoketest.log
