@@ -5,6 +5,7 @@ using NLog;
 using NzbDrone.Common.Cache;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.CustomFormats;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download.Aggregation;
 using NzbDrone.Core.Download.History;
 using NzbDrone.Core.History;
@@ -100,8 +101,16 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             {
                 LogItemChange(existingItem, existingItem.DownloadItem, downloadItem);
 
+                var isRenamed = existingItem.DownloadItem.Title != downloadItem.Title;
+
                 existingItem.DownloadItem = downloadItem;
                 existingItem.IsTrackable = true;
+
+                // The queue and manual import score a blocked download by this mapping
+                if (isRenamed && existingItem.State == TrackedDownloadState.ImportBlocked)
+                {
+                    UpdateCachedItem(existingItem);
+                }
 
                 return existingItem;
             }
@@ -115,93 +124,17 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                 HasNotifiedManualInteractionRequired = existingItem?.HasNotifiedManualInteractionRequired ?? false
             };
 
-            try
+            var mapping = MapRemoteMovie(trackedDownload);
+            mapping.ApplyTo(trackedDownload);
+
+            if (mapping.Failure != null)
             {
-                var downloadHistory = _downloadHistoryService.GetLatestDownloadHistoryItem(downloadItem.DownloadId);
-
-                if (downloadHistory != null)
-                {
-                    var state = GetStateFromHistory(downloadHistory.EventType);
-                    trackedDownload.State = state;
-                }
-
-                var parsedMovieInfo = Parser.Parser.ParseMovieTitle(trackedDownload.DownloadItem.Title);
-
-                if (parsedMovieInfo != null)
-                {
-                    trackedDownload.RemoteMovie = downloadHistory is { EventType: DownloadHistoryEventType.DownloadImported }
-                        ? _parsingService.Map(parsedMovieInfo, downloadHistory.MovieId)
-                        : _parsingService.Map(parsedMovieInfo, "", 0, null);
-                }
-
-                var historyItems = _historyService.FindByDownloadId(downloadItem.DownloadId)
-                    .OrderByDescending(h => h.Date)
-                    .ToList();
-
-                if (historyItems.Any())
-                {
-                    var firstHistoryItem = historyItems.First();
-                    var grabbedEvent = historyItems.FirstOrDefault(v => v.EventType == MovieHistoryEventType.Grabbed);
-
-                    trackedDownload.Indexer = grabbedEvent?.Data?.GetValueOrDefault("indexer");
-                    trackedDownload.Added = grabbedEvent?.Date;
-                    trackedDownload.GrabbedEvent = grabbedEvent;
-
-                    if (parsedMovieInfo == null ||
-                        trackedDownload.RemoteMovie?.Movie == null)
-                    {
-                        parsedMovieInfo = Parser.Parser.ParseMovieTitle(firstHistoryItem.SourceTitle);
-
-                        if (parsedMovieInfo != null)
-                        {
-                            trackedDownload.RemoteMovie = _parsingService.Map(parsedMovieInfo,
-                                firstHistoryItem.MovieId);
-                        }
-                    }
-
-                    if (trackedDownload.RemoteMovie != null)
-                    {
-                        trackedDownload.RemoteMovie.Release ??= new ReleaseInfo();
-                        trackedDownload.RemoteMovie.Release.Indexer = trackedDownload.Indexer;
-                        trackedDownload.RemoteMovie.Release.Title = trackedDownload.RemoteMovie.ParsedMovieInfo?.ReleaseTitle;
-
-                        if (Enum.TryParse(grabbedEvent?.Data?.GetValueOrDefault("indexerFlags"), true, out IndexerFlags flags))
-                        {
-                            trackedDownload.RemoteMovie.Release.IndexerFlags = flags;
-                        }
-
-                        if (downloadHistory != null)
-                        {
-                            trackedDownload.RemoteMovie.Release.IndexerId = downloadHistory.IndexerId;
-                        }
-                    }
-                }
-
-                if (trackedDownload.RemoteMovie != null)
-                {
-                    _aggregationService.Augment(trackedDownload.RemoteMovie);
-
-                    // Calculate custom formats
-                    trackedDownload.RemoteMovie.CustomFormats = _formatCalculator.ParseCustomFormat(trackedDownload.RemoteMovie, downloadItem.TotalSize);
-                }
-
-                // Track it so it can be displayed in the queue even though we can't determine which movie it is for
-                if (trackedDownload.RemoteMovie == null)
-                {
-                    _logger.Trace("No Movie found for download '{0}'", trackedDownload.DownloadItem.Title);
-                }
+                trackedDownload.Warn(new TrackedDownloadStatusMessage(trackedDownload.DownloadItem.Title, mapping.Failure));
             }
-            catch (MultipleMoviesFoundException e)
-            {
-                _logger.Debug(e, "Found multiple movies for " + downloadItem.Title);
 
-                trackedDownload.Warn("Unable to import automatically, found multiple movies: {0}", string.Join(", ", e.Movies));
-            }
-            catch (Exception e)
+            if (mapping.DownloadHistory != null)
             {
-                _logger.Debug(e, "Failed to find movie for " + downloadItem.Title);
-
-                trackedDownload.Warn("Unable to parse movie from title");
+                trackedDownload.State = GetStateFromHistory(mapping.DownloadHistory.EventType);
             }
 
             LogItemChange(trackedDownload, existingItem?.DownloadItem, trackedDownload.DownloadItem);
@@ -236,6 +169,122 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             }
         }
 
+        // Builds the mapping on its own objects and never throws, so callers can drop a failed one
+        private DownloadMapping MapRemoteMovie(TrackedDownload trackedDownload)
+        {
+            var downloadItem = trackedDownload.DownloadItem;
+            var mapping = new DownloadMapping
+            {
+                RemoteMovie = trackedDownload.RemoteMovie,
+                Indexer = trackedDownload.Indexer,
+                Added = trackedDownload.Added,
+                GrabbedEvent = trackedDownload.GrabbedEvent
+            };
+
+            try
+            {
+                mapping.DownloadHistory = _downloadHistoryService.GetLatestDownloadHistoryItem(downloadItem.DownloadId);
+
+                var parsedMovieInfo = Parser.Parser.ParseMovieTitle(downloadItem.Title);
+
+                if (parsedMovieInfo != null)
+                {
+                    var importedMovie = mapping.DownloadHistory is { EventType: DownloadHistoryEventType.DownloadImported }
+                        ? MapToMovie(parsedMovieInfo, mapping.DownloadHistory.MovieId)
+                        : null;
+
+                    mapping.RemoteMovie = importedMovie ?? _parsingService.Map(parsedMovieInfo, "", 0, null);
+                }
+                else
+                {
+                    mapping.RemoteMovie = null;
+                }
+
+                var historyItems = _historyService.FindByDownloadId(downloadItem.DownloadId)
+                    .OrderByDescending(h => h.Date)
+                    .ToList();
+
+                if (historyItems.Any())
+                {
+                    var firstHistoryItem = historyItems.First();
+                    var grabbedEvent = historyItems.FirstOrDefault(v => v.EventType == MovieHistoryEventType.Grabbed);
+
+                    mapping.Indexer = grabbedEvent?.Data?.GetValueOrDefault("indexer");
+                    mapping.Added = grabbedEvent?.Date;
+                    mapping.GrabbedEvent = grabbedEvent;
+
+                    if (parsedMovieInfo == null ||
+                        mapping.RemoteMovie?.Movie == null)
+                    {
+                        parsedMovieInfo = Parser.Parser.ParseMovieTitle(firstHistoryItem.SourceTitle);
+
+                        if (parsedMovieInfo != null)
+                        {
+                            mapping.RemoteMovie = MapToMovie(parsedMovieInfo, firstHistoryItem.MovieId) ?? mapping.RemoteMovie;
+                        }
+                    }
+
+                    if (mapping.RemoteMovie != null)
+                    {
+                        mapping.RemoteMovie.Release ??= new ReleaseInfo();
+                        mapping.RemoteMovie.Release.Indexer = mapping.Indexer;
+                        mapping.RemoteMovie.Release.Title = mapping.RemoteMovie.ParsedMovieInfo?.ReleaseTitle;
+
+                        if (Enum.TryParse(grabbedEvent?.Data?.GetValueOrDefault("indexerFlags"), true, out IndexerFlags flags))
+                        {
+                            mapping.RemoteMovie.Release.IndexerFlags = flags;
+                        }
+
+                        if (mapping.DownloadHistory != null)
+                        {
+                            mapping.RemoteMovie.Release.IndexerId = mapping.DownloadHistory.IndexerId;
+                        }
+                    }
+                }
+
+                if (mapping.RemoteMovie != null)
+                {
+                    _aggregationService.Augment(mapping.RemoteMovie);
+
+                    // Calculate custom formats
+                    mapping.RemoteMovie.CustomFormats = _formatCalculator.ParseCustomFormat(mapping.RemoteMovie, downloadItem.TotalSize);
+                }
+
+                // Track it so it can be displayed in the queue even though we can't determine which movie it is for
+                if (mapping.RemoteMovie == null)
+                {
+                    _logger.Trace("No Movie found for download '{0}'", downloadItem.Title);
+                }
+            }
+            catch (MultipleMoviesFoundException e)
+            {
+                _logger.Debug(e, "Found multiple movies for " + downloadItem.Title);
+
+                mapping.Failure = string.Format("Unable to import automatically, found multiple movies: {0}", string.Join(", ", e.Movies));
+            }
+            catch (Exception e)
+            {
+                _logger.Debug(e, "Failed to find movie for " + downloadItem.Title);
+
+                mapping.Failure = "Unable to parse movie from title";
+            }
+
+            return mapping;
+        }
+
+        // Null when the movie was deleted: its download can outlive it
+        private RemoteMovie MapToMovie(ParsedMovieInfo parsedMovieInfo, int movieId)
+        {
+            try
+            {
+                return _parsingService.Map(parsedMovieInfo, movieId);
+            }
+            catch (ModelNotFoundException)
+            {
+                return null;
+            }
+        }
+
         private void LogItemChange(TrackedDownload trackedDownload, DownloadClientItem existingItem, DownloadClientItem downloadItem)
         {
             if (existingItem == null ||
@@ -254,13 +303,15 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             }
         }
 
+        // A failed remap keeps the previous mapping and status: the queue keeps its movie and the reason it's blocked
         private void UpdateCachedItem(TrackedDownload trackedDownload)
         {
-            var parsedMovieInfo = Parser.Parser.ParseMovieTitle(trackedDownload.DownloadItem.Title);
+            var mapping = MapRemoteMovie(trackedDownload);
 
-            trackedDownload.RemoteMovie = parsedMovieInfo == null ? null : _parsingService.Map(parsedMovieInfo, "", 0, null);
-
-            _aggregationService.Augment(trackedDownload.RemoteMovie);
+            if (mapping.Failure == null)
+            {
+                mapping.ApplyTo(trackedDownload);
+            }
         }
 
         private static TrackedDownloadState GetStateFromHistory(DownloadHistoryEventType eventType)
@@ -356,6 +407,24 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                 cachedItems.ForEach(UpdateCachedItem);
 
                 _eventAggregator.PublishEvent(new TrackedDownloadRefreshedEvent(GetTrackedDownloads()));
+            }
+        }
+
+        private class DownloadMapping
+        {
+            public DownloadHistory DownloadHistory { get; set; }
+            public RemoteMovie RemoteMovie { get; set; }
+            public string Indexer { get; set; }
+            public DateTime? Added { get; set; }
+            public MovieHistory GrabbedEvent { get; set; }
+            public string Failure { get; set; }
+
+            public void ApplyTo(TrackedDownload trackedDownload)
+            {
+                trackedDownload.RemoteMovie = RemoteMovie;
+                trackedDownload.Indexer = Indexer;
+                trackedDownload.Added = Added;
+                trackedDownload.GrabbedEvent = GrabbedEvent;
             }
         }
     }

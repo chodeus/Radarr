@@ -493,6 +493,8 @@
   "DownloadClientQbittorrentSettingsFirstAndLastFirst": "First and Last First",
   "DownloadClientQbittorrentSettingsFirstAndLastFirstHelpText": "Download first and last pieces first (qBittorrent 4.1.0+)",
   "DownloadClientQbittorrentSettingsInitialStateHelpText": "Initial state for torrents added to qBittorrent. Note that Forced Torrents do not abide by seed restrictions",
+  "DownloadClientQbittorrentSettingsRenameToReleaseTitle": "Rename to Release Title",
+  "DownloadClientQbittorrentSettingsRenameToReleaseTitleHelpText": "While a torrent downloads or its import is blocked, rename it to the grabbed release title when that title has a higher quality, or the same quality and a higher custom format score, than the torrent's name, or when only that title can be read. Files keep their names, but importing a torrent with one video file then scores the grabbed title. Not when the torrent has no movie, or when the grabbed title alone doesn't lead to the same one. Needs qBittorrent 4.1.0 or newer.",
   "DownloadClientQbittorrentSettingsSequentialOrder": "Sequential Order",
   "DownloadClientQbittorrentSettingsSequentialOrderHelpText": "Download in sequential order (qBittorrent 4.1.0+)",
   "DownloadClientQbittorrentSettingsUseSslHelpText": "Use a secure connection. See Options -> Web UI -> 'Use HTTPS instead of HTTP' in qBittorrent.",
