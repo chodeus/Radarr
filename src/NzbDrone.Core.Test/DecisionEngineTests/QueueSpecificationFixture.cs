@@ -6,6 +6,7 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
+using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.Languages;
@@ -69,6 +70,43 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             Mocker.GetMock<IQueueService>()
                 .Setup(s => s.GetQueue())
                 .Returns(new List<Queue.Queue>());
+        }
+
+        private void GivenLowerQualityQueueItem(string title, string grabbedTitle, string downloadId = "QUEUEDHASH")
+        {
+            GivenQueueItem(GivenLowerQualityQueuedMovie(), title, grabbedTitle, downloadId);
+        }
+
+        private void GivenQueueItem(RemoteMovie remoteMovie, string title, string grabbedTitle, string downloadId = "QUEUEDHASH")
+        {
+            Mocker.GetMock<IQueueService>()
+                .Setup(s => s.GetQueue())
+                .Returns(new List<Queue.Queue>
+                {
+                    new()
+                    {
+                        RemoteMovie = remoteMovie,
+                        Title = title,
+                        GrabbedTitle = grabbedTitle,
+                        DownloadId = downloadId,
+                        TrackedDownloadState = TrackedDownloadState.Downloading
+                    }
+                });
+        }
+
+        private RemoteMovie GivenLowerQualityQueuedMovie()
+        {
+            _movie.QualityProfile.Cutoff = Quality.Bluray1080p.Id;
+
+            return Builder<RemoteMovie>.CreateNew()
+                                       .With(r => r.Movie = _movie)
+                                       .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
+                                                                      {
+                                                                          Quality = new QualityModel(Quality.SDTV),
+                                                                          Languages = new List<Language> { Language.Spanish }
+                                                                      })
+                                       .With(r => r.CustomFormats = new List<CustomFormat>())
+                                       .Build();
         }
 
         private void GivenQueue(IEnumerable<RemoteMovie> remoteMovies, TrackedDownloadState trackedDownloadState = TrackedDownloadState.Downloading)
@@ -231,6 +269,103 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             GivenQueue(new List<RemoteMovie> { remoteMovie });
 
             Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_return_false_when_the_same_torrent_is_in_queue()
+        {
+            GivenLowerQualityQueueItem("Movie.Title.2018.SDTV-Other", "Movie.Title.2018.SDTV-Other", "CBC2F069FE8BB2F544EAE707D75BCD3DE9DCF951");
+            _remoteMovie.Release = new TorrentInfo { Title = "Movie.Title.2018.DVD-Group", InfoHash = "cbc2f069fe8bb2f544eae707d75bcd3de9dcf951" };
+
+            var decision = Subject.IsSatisfiedBy(_remoteMovie, new());
+
+            decision.Accepted.Should().BeFalse();
+            decision.Reason.Should().Be(DownloadRejectionReason.QueueSameRelease);
+        }
+
+        [TestCase("Movie.Title.2018.DVD.DDP5.1-Group")]
+        [TestCase("Movie Title 2018 DVD DDP5 1-Group")]
+        [TestCase("Movie.Title.2018.DVD.DDP5.1-Group.mkv")]
+        [TestCase("movie_title_2018_dvd_ddp5_1-group")]
+        public void should_return_false_when_release_title_matches_the_queued_download_name(string releaseTitle)
+        {
+            GivenLowerQualityQueueItem("Movie.Title.2018.DVD.DDP5.1-Group", "Movie.Title.2018.DVD.DDPA5.1-Group");
+            _remoteMovie.Release = new ReleaseInfo { Title = releaseTitle };
+
+            var decision = Subject.IsSatisfiedBy(_remoteMovie, new());
+
+            decision.Accepted.Should().BeFalse();
+            decision.Reason.Should().Be(DownloadRejectionReason.QueueSameRelease);
+        }
+
+        [Test]
+        public void should_return_false_when_release_title_matches_the_grabbed_title_of_the_queued_download()
+        {
+            GivenLowerQualityQueueItem("Movie.Title.2018.DVD.DDP5.1-Group", "Movie.Title.2018.DVD.DDPA5.1-Group");
+            _remoteMovie.Release = new ReleaseInfo { Title = "Movie Title 2018 DVD DDPA5 1-Group" };
+
+            var decision = Subject.IsSatisfiedBy(_remoteMovie, new());
+
+            decision.Accepted.Should().BeFalse();
+            decision.Reason.Should().Be(DownloadRejectionReason.QueueSameRelease);
+        }
+
+        [Test]
+        public void should_return_true_when_a_different_release_is_better_than_the_queued_one()
+        {
+            GivenLowerQualityQueueItem("Movie.Title.2018.SDTV-Group", "Movie.Title.2018.SDTV-Group");
+            _remoteMovie.Release = new TorrentInfo { Title = "Movie.Title.2018.DVD-Group", InfoHash = "1111111111111111111111111111111111111111" };
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeTrue();
+        }
+
+        [TestCase(TrackedDownloadState.Downloading, false)]
+        [TestCase(TrackedDownloadState.FailedPending, true)]
+        public void should_check_the_torrent_hash_against_queued_downloads_without_a_mapped_movie(TrackedDownloadState state, bool accepted)
+        {
+            Mocker.GetMock<IQueueService>()
+                  .Setup(s => s.GetQueue())
+                  .Returns(new List<Queue.Queue>
+                  {
+                      new() { Title = "Unparsed torrent name", DownloadId = "CBC2F069FE8BB2F544EAE707D75BCD3DE9DCF951", TrackedDownloadState = state }
+                  });
+
+            _remoteMovie.Release = new TorrentInfo { Title = "Movie.Title.2018.DVD-Group", InfoHash = "cbc2f069fe8bb2f544eae707d75bcd3de9dcf951" };
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().Be(accepted);
+        }
+
+        [Test]
+        public void should_compare_titles_when_the_torrent_has_no_hash()
+        {
+            GivenLowerQualityQueueItem("Movie.Title.2018.DVD.DDP5.1-Group", "Movie.Title.2018.DVD.DDPA5.1-Group");
+            _remoteMovie.Release = new TorrentInfo { Title = "Movie.Title.2018.DVD.DDP5.1-Group", InfoHash = null };
+
+            var decision = Subject.IsSatisfiedBy(_remoteMovie, new());
+
+            decision.Accepted.Should().BeFalse();
+            decision.Reason.Should().Be(DownloadRejectionReason.QueueSameRelease);
+        }
+
+        [Test]
+        public void should_return_true_when_the_same_title_is_queued_for_another_movie()
+        {
+            var queuedMovie = GivenLowerQualityQueuedMovie();
+            queuedMovie.Movie = _otherMovie;
+
+            GivenQueueItem(queuedMovie, "Movie.Title.2018.DVD-Group", "Movie.Title.2018.DVD-Group");
+            _remoteMovie.Release = new ReleaseInfo { Title = "Movie.Title.2018.DVD-Group" };
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_not_treat_missing_titles_as_the_same_release()
+        {
+            GivenLowerQualityQueueItem(null, null);
+            _remoteMovie.Release = new ReleaseInfo { Title = "" };
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeTrue();
         }
     }
 }

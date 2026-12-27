@@ -6,6 +6,7 @@ using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.TrackedDownloads;
+using NzbDrone.Core.History;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Queue;
@@ -59,6 +60,16 @@ namespace NzbDrone.Core.Test.QueueTests
             var distinct = queue.Select(v => v.Id).Distinct().ToArray();
 
             distinct.Should().HaveCount(1);
+        }
+
+        [Test]
+        public void queue_items_should_carry_the_grabbed_title()
+        {
+            _trackedDownloads.First().GrabbedEvent = new MovieHistory { SourceTitle = "Movie.Title.2018.1080p.WEB-DL.DDPA5.1.H.264-Group" };
+
+            Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads));
+
+            Subject.GetQueue().Single().GrabbedTitle.Should().Be("Movie.Title.2018.1080p.WEB-DL.DDPA5.1.H.264-Group");
         }
     }
 }
