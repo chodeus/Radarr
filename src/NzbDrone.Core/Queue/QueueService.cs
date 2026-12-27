@@ -61,6 +61,7 @@ namespace NzbDrone.Core.Queue
                 Languages = trackedDownload.RemoteMovie?.Languages ?? new List<Language> { Language.Unknown },
                 Quality = trackedDownload.RemoteMovie?.ParsedMovieInfo.Quality ?? new QualityModel(Quality.Unknown),
                 Title = trackedDownload.DownloadItem.Title,
+                GrabbedTitle = trackedDownload.GrabbedEvent?.SourceTitle,
                 Size = trackedDownload.DownloadItem.TotalSize,
                 SizeLeft = trackedDownload.DownloadItem.RemainingSize,
                 TimeLeft = trackedDownload.DownloadItem.RemainingTime,

@@ -9,6 +9,7 @@ using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.History;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Indexers.TorrentRss;
+using NzbDrone.Core.IndexerSearch.Definitions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.Events;
@@ -178,6 +179,48 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             trackedDownload.RemoteMovie.Should().NotBeNull();
             trackedDownload.RemoteMovie.Release.Should().NotBeNull();
             trackedDownload.RemoteMovie.Release.Indexer.Should().Be("MyIndexer (Prowlarr)");
+        }
+
+        [Test]
+        public void should_keep_the_grab_event_without_taking_its_title_for_the_release()
+        {
+            var grabbed = new MovieHistory
+            {
+                DownloadId = "35238",
+                SourceTitle = "A Movie 1998 1080p AMZN WEB-DL DDPA5.1 H.264-RlsGroup",
+                MovieId = 3,
+                EventType = MovieHistoryEventType.Grabbed
+            };
+
+            Mocker.GetMock<IHistoryService>()
+                .Setup(s => s.FindByDownloadId("35238"))
+                .Returns([grabbed]);
+
+            Mocker.GetMock<IParsingService>()
+                .Setup(s => s.Map(It.IsAny<ParsedMovieInfo>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                .Returns<ParsedMovieInfo, string, int, SearchCriteriaBase>((parsed, _, _, _) => new RemoteMovie { Movie = new Movie { Id = 3 }, ParsedMovieInfo = parsed });
+
+            var client = new DownloadClientDefinition
+            {
+                Id = 1,
+                Protocol = DownloadProtocol.Torrent
+            };
+
+            var item = new DownloadClientItem
+            {
+                Title = "A.Movie.1998.1080p.WEB-DL.DDP5.1.H.264-RlsGroup",
+                DownloadId = "35238",
+                DownloadClientInfo = new DownloadClientItemClientInfo
+                {
+                    Protocol = client.Protocol,
+                    Id = client.Id
+                }
+            };
+
+            var trackedDownload = Subject.TrackDownload(client, item);
+
+            trackedDownload.GrabbedEvent.Should().BeSameAs(grabbed);
+            trackedDownload.RemoteMovie.Release.Title.Should().Be("A.Movie.1998.1080p.WEB-DL.DDP5.1.H.264-RlsGroup");
         }
 
         [Test]

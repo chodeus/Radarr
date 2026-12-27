@@ -1,9 +1,11 @@
+using System;
 using System.Linq;
 using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.Download.TrackedDownloads;
+using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Queue;
@@ -37,6 +39,13 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
         public DownloadSpecDecision IsSatisfiedBy(RemoteMovie subject, ReleaseDecisionInformation information)
         {
             var queue = _queueService.GetQueue();
+            var sameRelease = queue.FirstOrDefault(q => q.TrackedDownloadState != TrackedDownloadState.FailedPending && IsSameRelease(subject, q));
+
+            if (sameRelease != null)
+            {
+                return DownloadSpecDecision.Reject(DownloadRejectionReason.QueueSameRelease, "Same release is already in queue: {0}", sameRelease.Title);
+            }
+
             var matchingMovies = queue.Where(q => q.RemoteMovie?.Movie != null &&
                                                    q.RemoteMovie.Movie.Id == subject.Movie.Id)
                                        .ToList();
@@ -111,6 +120,25 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
             }
 
             return DownloadSpecDecision.Accept();
+        }
+
+        private static bool IsSameRelease(RemoteMovie subject, Queue.Queue queueItem)
+        {
+            return IsSameTorrent(subject.Release, queueItem) ||
+                   (queueItem.RemoteMovie?.Movie?.Id == subject.Movie.Id && IsSameTitle(subject.Release, queueItem));
+        }
+
+        private static bool IsSameTorrent(ReleaseInfo release, Queue.Queue queueItem)
+        {
+            return release is TorrentInfo torrentInfo &&
+                   torrentInfo.InfoHash.IsNotNullOrWhiteSpace() &&
+                   torrentInfo.InfoHash.Equals(queueItem.DownloadId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsSameTitle(ReleaseInfo release, Queue.Queue queueItem)
+        {
+            return release != null &&
+                   (release.Title.IsSameReleaseTitle(queueItem.Title) || release.Title.IsSameReleaseTitle(queueItem.GrabbedTitle));
         }
     }
 }
