@@ -76,6 +76,13 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
                          });
         }
 
+        private void GivenReleaseTitle(string title)
+        {
+            _remoteMovie.Release = Builder<ReleaseInfo>.CreateNew()
+                                                         .With(r => r.Title = title)
+                                                         .Build();
+        }
+
         [Test]
         public void should_be_accepted_if_CDH_is_disabled()
         {
@@ -107,14 +114,79 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
         }
 
         [Test]
-        public void should_be_accepted_if_grabbed_and_imported_quality_is_the_same()
+        public void should_be_accepted_if_the_release_is_not_the_imported_release()
         {
             var downloadId = Guid.NewGuid().ToString().ToUpper();
 
             GivenHistoryItem(downloadId, TITLE, _hdtv720p, MovieHistoryEventType.Grabbed);
             GivenHistoryItem(downloadId, TITLE, _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenReleaseTitle("Movie.Title.2018.720p.HDTV.x264-Other");
 
             Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_be_rejected_if_the_same_release_was_imported_with_the_same_quality()
+        {
+            var downloadId = Guid.NewGuid().ToString().ToUpper();
+
+            GivenHistoryItem(downloadId, TITLE, _hdtv720p, MovieHistoryEventType.Grabbed);
+            GivenHistoryItem(downloadId, TITLE, _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenReleaseTitle("movie.title.2018.720p.hdtv.x264-radarr.mkv");
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_be_rejected_if_a_later_grab_of_the_movie_failed()
+        {
+            var importedId = Guid.NewGuid().ToString().ToUpper();
+            var failedId = Guid.NewGuid().ToString().ToUpper();
+
+            GivenHistoryItem(failedId, "Movie.Title.2018.720p.HDTV.x264-Other", _hdtv720p, MovieHistoryEventType.DownloadFailed);
+            GivenHistoryItem(failedId, "Movie.Title.2018.720p.HDTV.x264-Other", _hdtv720p, MovieHistoryEventType.Grabbed);
+            GivenHistoryItem(importedId, TITLE, _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenHistoryItem(importedId, TITLE, _hdtv720p, MovieHistoryEventType.Grabbed);
+            GivenReleaseTitle(TITLE);
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_be_rejected_if_release_title_matches_the_imported_name_instead_of_the_grabbed_one()
+        {
+            var downloadId = Guid.NewGuid().ToString().ToUpper();
+
+            GivenHistoryItem(downloadId, "Movie.Title.2018.720p.HDTV.AAC2.0.x264-Radarr", _hdtv720p, MovieHistoryEventType.Grabbed);
+            GivenHistoryItem(downloadId, TITLE, _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenReleaseTitle(TITLE);
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_be_accepted_if_the_file_on_disk_came_from_another_release()
+        {
+            var currentId = Guid.NewGuid().ToString().ToUpper();
+            var replacedId = Guid.NewGuid().ToString().ToUpper();
+
+            GivenHistoryItem(currentId, "Movie.Title.2018.720p.HDTV.x264-Other", _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenHistoryItem(currentId, "Movie.Title.2018.720p.HDTV.x264-Other", _hdtv720p, MovieHistoryEventType.Grabbed);
+            GivenHistoryItem(replacedId, TITLE, _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenHistoryItem(replacedId, TITLE, _hdtv720p, MovieHistoryEventType.Grabbed);
+            GivenReleaseTitle(TITLE);
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_tie_grabs_to_the_import_whatever_the_download_id_case()
+        {
+            GivenHistoryItem("abcdef0123456789", "Movie.Title.2018.720p.HDTV.AAC2.0.x264-Radarr", _hdtv720p, MovieHistoryEventType.Grabbed);
+            GivenHistoryItem("ABCDEF0123456789", TITLE, _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenReleaseTitle("Movie.Title.2018.720p.HDTV.AAC2.0.x264-Radarr");
+
+            Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeFalse();
         }
 
         [Test]
@@ -134,17 +206,11 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
         }
 
         [Test]
-        public void should_be_accepted_if_grabbed_download_does_not_have_an_id()
+        public void should_be_accepted_if_the_import_has_no_download_id_to_tie_it_to_a_grab()
         {
-            var downloadId = Guid.NewGuid().ToString().ToUpper();
-
             GivenHistoryItem(null, TITLE, _hdtv720p, MovieHistoryEventType.Grabbed);
-            GivenHistoryItem(downloadId, TITLE, _hdtv1080p, MovieHistoryEventType.DownloadFolderImported);
-
-            _remoteMovie.Release = Builder<TorrentInfo>.CreateNew()
-                                                         .With(t => t.DownloadProtocol = DownloadProtocol.Torrent)
-                                                         .With(t => t.InfoHash = downloadId)
-                                                         .Build();
+            GivenHistoryItem(null, "Movie.Title.2018.720p.HDTV.x264-Other", _hdtv720p, MovieHistoryEventType.DownloadFolderImported);
+            GivenReleaseTitle(TITLE);
 
             Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeTrue();
         }
@@ -171,11 +237,12 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             var downloadId = Guid.NewGuid().ToString().ToUpper();
 
             GivenHistoryItem(downloadId, TITLE, _hdtv720p, MovieHistoryEventType.Grabbed);
-            GivenHistoryItem(downloadId, TITLE, _hdtv1080p, MovieHistoryEventType.DownloadFolderImported);
+            GivenHistoryItem(downloadId, "Movie.Title.2018.720p.HDTV.x264-Radarr-Renamed", _hdtv1080p, MovieHistoryEventType.DownloadFolderImported);
 
             _remoteMovie.Release = Builder<TorrentInfo>.CreateNew()
                                                          .With(t => t.DownloadProtocol = DownloadProtocol.Torrent)
-                                                         .With(t => t.InfoHash = downloadId)
+                                                         .With(t => t.InfoHash = null)
+                                                         .With(t => t.Title = TITLE)
                                                          .Build();
 
             Subject.IsSatisfiedBy(_remoteMovie, new()).Accepted.Should().BeFalse();
