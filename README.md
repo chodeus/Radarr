@@ -31,6 +31,9 @@
 - **An import finishes when its download folder can't be deleted** — branch [`fix/import-folder-delete`](https://github.com/chodeus/Radarr/tree/fix/import-folder-delete)
   - When the download folder couldn't be deleted after an import (no permission), the error ended the import. The file was in place, but the download wasn't marked as imported.
   - The import now finishes, and a warning in the log names the folder that stayed behind. This holds for automatic and manual imports.
+- **A disk scan finishes when an empty folder can't be deleted** — branch [`fix/scan-ends-when-folder-delete-fails`](https://github.com/chodeus/Radarr/tree/fix/scan-ends-when-folder-delete-fails)
+  - With "Delete empty folders" on, a scan that couldn't delete an empty movie folder (no permission) ended there with an error, so the steps that wait for the end of a scan never ran for that movie.
+  - The scan now finishes, and a warning in the log names the folder.
 
 ## Running it
 
