@@ -34,6 +34,11 @@
 - **A disk scan finishes when an empty folder can't be deleted** — branch [`fix/scan-ends-when-folder-delete-fails`](https://github.com/chodeus/Radarr/tree/fix/scan-ends-when-folder-delete-fails)
   - With "Delete empty folders" on, a scan that couldn't delete an empty movie folder (no permission) ended there with an error, so the steps that wait for the end of a scan never ran for that movie.
   - The scan now finishes, and a warning in the log names the folder.
+- **A torrent qBittorrent already has isn't retried every sync** — branch [`fix/qbit-duplicate-reject`](https://github.com/chodeus/Radarr/tree/fix/qbit-duplicate-reject)
+  - When qBittorrent refuses a torrent it already holds, such as one a cross-seed tool added, the release used to be grabbed and refused again on every RSS sync. It is now rejected with "<client> already has this release".
+  - It is rejected only when every client the grab could go to has the torrent. Older qBittorrent versions answer with "Fails." instead of a conflict; that counts as a duplicate only when qBittorrent has the torrent.
+  - Nothing is blocklisted. The rejection lives in memory for 12 hours, and each sync first asks qBittorrent whether it still has the torrent, so deleting it there lets the next sync grab the release.
+  - A delayed release rejected only for this reason stays pending, a pushed release is always sent, and a refused manual grab says why.
 
 ## Running it
 
