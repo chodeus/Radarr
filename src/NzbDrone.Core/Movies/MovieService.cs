@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.AutoTagging;
@@ -42,6 +44,7 @@ namespace NzbDrone.Core.Movies
         Dictionary<int, List<int>> AllMovieTags();
         Movie UpdateMovie(Movie movie);
         List<Movie> UpdateMovie(List<Movie> movies, bool useExistingRelativeFolder);
+        void UpdateMovieFields(Movie movie, params Expression<Func<Movie, object>>[] fields);
         void UpdateLastSearchTime(Movie movie);
         List<int> GetRecommendedTmdbIds();
         bool MoviePathExists(string folder);
@@ -52,8 +55,12 @@ namespace NzbDrone.Core.Movies
     }
 
     public class MovieService : IMovieService, IHandle<MovieFileAddedEvent>,
-                                               IHandle<MovieFileDeletedEvent>
+                                               IHandle<MovieFileDeletedEvent>,
+                                               IHandle<MovieScannedEvent>
     {
+        // Movies whose file a scan found missing; until a scan finishes, it can still find the replacement
+        private readonly ConcurrentDictionary<int, bool> _missingFromDisk = new ConcurrentDictionary<int, bool>();
+
         private readonly IMovieRepository _movieRepository;
         private readonly IConfigService _configService;
         private readonly IEventAggregator _eventAggregator;
@@ -284,6 +291,11 @@ namespace NzbDrone.Core.Movies
             return movies;
         }
 
+        public void UpdateMovieFields(Movie movie, params Expression<Func<Movie, object>>[] fields)
+        {
+            _movieRepository.SetFields(movie, fields);
+        }
+
         public void UpdateLastSearchTime(Movie movie)
         {
             _movieRepository.SetFields(movie, e => e.LastSearchTime);
@@ -440,24 +452,48 @@ namespace NzbDrone.Core.Movies
         {
             var movie = message.MovieFile.Movie;
             movie.MovieFileId = message.MovieFile.Id;
-            _movieRepository.Update(movie);
 
-            // _movieRepository.SetFileId(message.MovieFile.Id, message.MovieFile.Movie.Value.Id);
+            // The import can hold a copy of the movie read long before
+            _movieRepository.SetFields(movie, m => m.MovieFileId);
+            _missingFromDisk.TryRemove(movie.Id, out _);
+
             _logger.Info("Assigning file [{0}] to movie [{1}]", message.MovieFile.RelativePath, message.MovieFile.Movie);
         }
 
         public void Handle(MovieFileDeletedEvent message)
         {
+            var unmonitorMovies = _configService.AutoUnmonitorPreviouslyDownloadedMovies;
+
             foreach (var movie in GetMoviesByFileId(message.MovieFile.Id))
             {
                 _logger.Debug("Detaching movie {0} from file.", movie.Id);
                 movie.MovieFileId = 0;
 
-                if (message.Reason != DeleteMediaFileReason.Upgrade && _configService.AutoUnmonitorPreviouslyDownloadedMovies)
+                if (unmonitorMovies && message.Reason == DeleteMediaFileReason.MissingFromDisk)
+                {
+                    _missingFromDisk[movie.Id] = true;
+                }
+                else if (unmonitorMovies && message.Reason != DeleteMediaFileReason.Upgrade && message.Reason != DeleteMediaFileReason.ManualOverride)
                 {
                     movie.Monitored = false;
                 }
 
+                UpdateMovie(movie);
+            }
+        }
+
+        public void Handle(MovieScannedEvent message)
+        {
+            if (!_missingFromDisk.TryRemove(message.Movie.Id, out _))
+            {
+                return;
+            }
+
+            var movie = _movieRepository.Find(message.Movie.Id);
+
+            if (movie != null)
+            {
+                movie.Monitored = false;
                 UpdateMovie(movie);
             }
         }
