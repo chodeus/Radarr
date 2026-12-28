@@ -276,7 +276,7 @@ namespace NzbDrone.Core.Test.MovieTests
             Stored(_movie).Path.Should().Be(_newPath);
             VerifyScannedOnlyAt(_newPath);
 
-            ExceptionVerification.IgnoreErrors();
+            ExceptionVerification.ExpectedErrors(1);
         }
 
         [Test]
@@ -291,8 +291,6 @@ namespace NzbDrone.Core.Test.MovieTests
             Stored(_otherMovie).Tags.Should().BeEquivalentTo(new[] { 5 });
             Mocker.GetMock<IDiskScanService>()
                   .Verify(v => v.Scan(It.Is<Movie>(m => m.Id == _movie.Id)), Times.Never());
-
-            ExceptionVerification.IgnoreErrors();
         }
 
         [Test]
@@ -331,7 +329,7 @@ namespace NzbDrone.Core.Test.MovieTests
             Mocker.GetMock<IEventAggregator>()
                   .Verify(v => v.PublishEvent(It.Is<MovieUpdatedEvent>(e => e.Movie.Path == _newPath && e.Movie.MovieMetadata.Value.Status == (found ? MovieStatusType.Released : MovieStatusType.Deleted))), Times.Once());
 
-            ExceptionVerification.IgnoreErrors();
+            ExceptionVerification.ExpectedErrors(found ? 0 : 1);
         }
 
         [TestCase(false)]
