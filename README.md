@@ -39,6 +39,11 @@
   - It is rejected only when every client the grab could go to has the torrent. Older qBittorrent versions answer with "Fails." instead of a conflict; that counts as a duplicate only when qBittorrent has the torrent.
   - Nothing is blocklisted. The rejection lives in memory for 12 hours, and each sync first asks qBittorrent whether it still has the torrent, so deleting it there lets the next sync grab the release.
   - A delayed release rejected only for this reason stays pending, a pushed release is always sent, and a refused manual grab says why.
+- **A refresh, import or rename keeps changes saved to the movie while it runs** — branch [`fix/refresh-keeps-concurrent-changes`](https://github.com/chodeus/Radarr/tree/fix/refresh-keeps-concurrent-changes)
+  - Each of the three saved a copy of the movie it had read earlier, so a folder, monitoring or tag change made in between was undone. The refresh now reads the movie again after its lookup and before the tags and the scan; an import saves only the movie's file, and a rename no longer saves the movie.
+  - Auto-tags are saved alone, keeping a tag edit made meanwhile. A tag that two rules give stays while one of them matches.
+  - With "Unmonitor Deleted Movies" on, a movie whose file is missing from disk is unmonitored when its scan ends, and only if the scan found no replacement. Overriding a file in a manual import no longer unmonitors the movie.
+  - A movie deleted during a refresh or rename of several is skipped, and the rest go on.
 
 ## Running it
 
