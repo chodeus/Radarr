@@ -48,6 +48,9 @@
   - An error answer carried the exception's message and stack trace as they came. A failed indexer test's message holds the request URL with its API key, and a failed download client test's holds the client's URL with its API key or password.
   - Every answer the error pipeline sends is now cleansed as the log is, and so are the validation answer and Test All's answer, which keep their other fields.
   - A validation answer no longer sends back the value a check refused when that value is text: it can be a stored password the UI shows as `********`, which no cleanse rule matches. A refused number is still sent, and the UI shows the message either way.
+- **A bulk grab or remove tries every item and names each failure** — branch [`fix/bulk-queue-actions`](https://github.com/chodeus/Radarr/tree/fix/bulk-queue-actions), built on `fix/error-answer-cleanse`
+  - Grab Selected and Remove Selected stopped at the first failure and left the items after it as they were, and a remove kept tracking the downloads it had already removed. Each item is now tried: the ones that work stay grabbed or removed, and the answer (409) names every failure with its reason, with one warning in the log.
+  - Removing a download whose client is disabled, deleted or misconfigured names the client instead of answering "Sequence contains no matching element". Remove with blocklist, for a download Radarr has no record of grabbing, leaves it in its client and names it, where it used to remove it with nothing blocklisted. Ignoring a download Radarr can't match to a movie fails and keeps it tracked.
 
 ## Running it
 
