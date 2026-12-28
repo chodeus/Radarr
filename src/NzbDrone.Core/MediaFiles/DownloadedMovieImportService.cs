@@ -237,6 +237,10 @@ namespace NzbDrone.Core.MediaFiles
                 {
                     _logger.Debug(e, "Unable to delete folder after importing: {0}", e.Message);
                 }
+                catch (UnauthorizedAccessException e)
+                {
+                    _logger.Warn(e, "Unable to delete folder after importing: {0}", e.Message);
+                }
             }
             else if (importResults.Empty())
             {

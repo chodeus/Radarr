@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -505,6 +506,23 @@ namespace NzbDrone.Core.Test.MediaFiles
         {
             Mocker.GetMock<IImportApprovedMovie>().Verify(c => c.Import(It.IsAny<List<ImportDecision>>(), true, null, ImportMode.Auto),
                 Times.Once());
+        }
+
+        [Test]
+        public void should_return_the_import_when_the_folder_may_not_be_deleted()
+        {
+            GivenValidMovie();
+            GivenSuccessfulImport();
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.DeleteFolder(It.IsAny<string>(), true))
+                  .Throws(new UnauthorizedAccessException("Access to the path is denied"));
+
+            var results = Subject.ProcessPath(_droneFactory, ImportMode.Move, _trackedDownload.RemoteMovie.Movie, _trackedDownload.DownloadItem);
+
+            results.Should().ContainSingle(r => r.Result == ImportResultType.Imported);
+
+            ExceptionVerification.ExpectedWarns(1);
         }
     }
 }
