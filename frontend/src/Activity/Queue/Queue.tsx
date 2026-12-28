@@ -245,14 +245,7 @@ function Queue() {
 
   if (!shouldBlockRefresh.current) {
     currentQueue.current = (
-      <PageContentBody>
-        {grabError || removeError ? (
-          <QueueActionError
-            errors={[grabError, removeError]}
-            onDismiss={handleActionErrorDismiss}
-          />
-        ) : null}
-
+      <>
         {isRefreshing && !isAllPopulated ? <LoadingIndicator /> : null}
 
         {!isRefreshing && hasError ? (
@@ -314,7 +307,7 @@ function Queue() {
             />
           </div>
         ) : null}
-      </PageContentBody>
+      </>
     );
   }
 
@@ -373,7 +366,16 @@ function Queue() {
         </PageToolbarSection>
       </PageToolbar>
 
-      {currentQueue.current}
+      <PageContentBody>
+        {grabError || removeError ? (
+          <QueueActionError
+            errors={[grabError, removeError]}
+            onDismiss={handleActionErrorDismiss}
+          />
+        ) : null}
+
+        {currentQueue.current}
+      </PageContentBody>
 
       <RemoveQueueItemModal
         isOpen={isConfirmRemoveModalOpen}

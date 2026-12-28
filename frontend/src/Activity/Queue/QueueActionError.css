@@ -6,4 +6,5 @@
 .message {
   flex: 1 1 auto;
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
