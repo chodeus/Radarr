@@ -51,6 +51,11 @@
 - **A bulk grab or remove tries every item and names each failure** — branch [`fix/bulk-queue-actions`](https://github.com/chodeus/Radarr/tree/fix/bulk-queue-actions), built on `fix/error-answer-cleanse`
   - Grab Selected and Remove Selected stopped at the first failure and left the items after it as they were, and a remove kept tracking the downloads it had already removed. Each item is now tried: the ones that work stay grabbed or removed, and the answer (409) names every failure with its reason, with one warning in the log.
   - Removing a download whose client is disabled, deleted or misconfigured names the client instead of answering "Sequence contains no matching element". Remove with blocklist, for a download Radarr has no record of grabbing, leaves it in its client and names it, where it used to remove it with nothing blocklisted. Ignoring a download Radarr can't match to a movie fails and keeps it tracked.
+- **The queue page says why a grab or remove failed** — branch [`fix/queue-action-errors`](https://github.com/chodeus/Radarr/tree/fix/queue-action-errors), built on `fix/bulk-queue-actions`
+  - The page showed nothing when Grab Selected, Remove Selected or the remove of one row failed. Every failed grab or remove now shows the server's answer above the queue, with a close button; one from a single row names the release.
+  - Grab Selected sends only the selected pending releases, and is enabled for one waiting for its download client as well as a delayed one.
+  - A row still being grabbed or removed is left out of Grab Selected and Remove Selected, so it isn't sent or removed twice, and keeps its spinner when the queue reloads.
+  - The queue reloads after a grab of one row, and after a bulk action that failed for some items.
 
 ## Running it
 
