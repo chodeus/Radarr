@@ -1,3 +1,6 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
 using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.Test.Framework;
@@ -54,10 +57,47 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Movie: Title 2019 Encore 2160p WEB-DL DD+5.1 HEVC-GROUP", "Encore")]
         [TestCase("Movie.Title.1979.Redux.1080p.BluRay.DTS.x264-GROUP", "Redux")]
         [TestCase("Movie Title 1979 Redux 1080p BluRay DTS x264-GROUP", "Redux")]
+        [TestCase("Movie Title 2009 Unrated Director's Cut 1080p BluRay REMUX AVC DTS-HD MA 5.1-GROUP", "Unrated Director's Cut")]
+        [TestCase("Movie.Title.2010.Unrated.Directors.Cut.BluRay.1080p.DTS-HD.MA.5.1.AVC.REMUX-GROUP", "Unrated Directors Cut")]
+        [TestCase("Movie.Title.2012.UNRATED.EXTENDED.BluRay.1080p.DTS-HD.MA.5.1.AVC.REMUX-GROUP", "UNRATED EXTENDED")]
+        [TestCase("Movie.Title.2000.UNRATED.Extended.Edition.EUR.1080p.Blu-ray.Remux.AVC.DTS-X.7.1-GROUP", "UNRATED Extended Edition")]
+        [TestCase("Movie Title 2000 1080p Remastered Edition Extended Cut Blu-ray Remux AVC DTS-HD MA 5 1-GROUP", "Remastered Edition Extended Cut")]
+        [TestCase("Movie Title 2009 Remastered Theatrical Cut BluRay 1080p TrueHD Atmos 7 1 AVC-GROUP", "Remastered Theatrical Cut")]
+        [TestCase("Movie Title 2003 (Remastered Extended Edition) 1080p BluRay REMUX AVC TrueHD Atmos 7.1-GROUP", "Remastered Extended Edition")]
+        [TestCase("Movie Title 1973 40th Anniversary Edition Extended Directors Cut 1080p BluRay REMUX VC-1-GROUP", "40th Anniversary Edition Extended Directors Cut")]
+        [TestCase("Movie.Title.1984.Extended.Cut.Remastered.Open.Matte.1080p.BluRay.x264-GROUP", "Extended Cut Remastered Open Matte")]
+        [TestCase("Movie.Title.Unrated.Directors.Cut.2010.1080p.BluRay.x264-GROUP", "Unrated Directors Cut")]
         public void should_parse_edition(string postTitle, string edition)
         {
             var parsed = Parser.Parser.ParseMovieTitle(postTitle);
             parsed.Edition.Should().Be(edition);
+        }
+
+        [TestCase("Movie.Title.Unrated.Directors.Cut.2010.1080p.BluRay.x264-GROUP", "Movie Title")]
+        [TestCase("Movie Title Extended Directors Cut Fan Edit 2012", "Movie Title")]
+        public void should_not_keep_part_of_the_edition_in_the_movie_title(string postTitle, string movieTitle)
+        {
+            Parser.Parser.ParseMovieTitle(postTitle).PrimaryMovieTitle.Should().Be(movieTitle);
+        }
+
+        [TestCase("Movie.Title.2019.Remastered.Edition.1080p.BluRay.x264-GROUP", "Remastered")]
+        [TestCase("Movie.Title.2019.IMAX.1080p.BluRay.Extended.x264-GROUP", "IMAX")]
+        public void should_only_join_editions_that_follow_each_other(string postTitle, string edition)
+        {
+            Parser.Parser.ParseMovieTitle(postTitle).Edition.Should().Be(edition);
+        }
+
+        [TestCase("Movie.{0}zz")]
+        [TestCase("Movie.{0}2012x")]
+        [TestCase("Movie.{0}German.zz")]
+        public void should_not_hang_on_a_title_that_repeats_editions(string postTitle)
+        {
+            var title = string.Format(postTitle, string.Concat(Enumerable.Repeat("Extended.Uncut.", 24)));
+
+            var stopwatch = Stopwatch.StartNew();
+            Parser.Parser.ParseMovieTitle(title);
+
+            stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
         }
 
         [TestCase("Movie.Holiday.Special.1978.DVD.REMUX.DD.2.0-ViETNAM")]
