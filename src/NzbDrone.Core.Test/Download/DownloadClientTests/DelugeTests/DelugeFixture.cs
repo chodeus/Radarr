@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
+using NLog;
 using NUnit.Framework;
+using NzbDrone.Common.Cache;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Download.Clients.Deluge;
 using NzbDrone.Core.MediaFiles.TorrentInfo;
 using NzbDrone.Test.Common;
@@ -341,6 +345,32 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.DelugeTests
             result.IsLocalhost.Should().BeTrue();
             result.OutputRootFolders.Should().NotBeNull();
             result.OutputRootFolders.First().Should().Be(@"D:\Downloads\Finished\deluge".AsOsAgnostic());
+        }
+
+        [Test]
+        public void MarkItemAsImported_should_fail_when_deluge_cannot_be_reached()
+        {
+            var settings = (DelugeSettings)Subject.Definition.Settings;
+            settings.MovieCategory = "radarr";
+            settings.MovieImportedCategory = "radarr-imported";
+
+            var proxy = new DelugeProxy(new CacheManager(), Mocker.Resolve<IHttpClient>(), Mocker.Resolve<Logger>());
+
+            Mocker.GetMock<IDelugeProxy>()
+                  .Setup(s => s.SetTorrentLabel(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DelugeSettings>()))
+                  .Callback<string, string, DelugeSettings>(proxy.SetTorrentLabel);
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Returns<HttpRequest>(r => new HttpResponse(r, new HttpHeader(), "{ \"id\": 1, \"result\": true, \"error\": null }"));
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.Is<HttpRequest>(r => r.ContentSummary.Contains("label.set_torrent"))))
+                  .Throws(new WebException("Connection refused", WebExceptionStatus.ConnectFailure));
+
+            var exception = Assert.Throws<DownloadClientUnavailableException>(() => Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title }));
+
+            exception.Message.Should().Be("Unable to connect to Deluge, please check your settings");
         }
 
         [Test]
