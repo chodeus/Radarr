@@ -33,6 +33,7 @@ import {
 import formatBytes from 'Utilities/Number/formatBytes';
 import formatCustomFormatScore from 'Utilities/Number/formatCustomFormatScore';
 import translate from 'Utilities/String/translate';
+import isPendingQueueStatus from './isPendingQueueStatus';
 import QueueStatusCell from './QueueStatusCell';
 import RemoveQueueItemModal, { RemovePressProps } from './RemoveQueueItemModal';
 import TimeleftCell from './TimeleftCell';
@@ -153,8 +154,7 @@ function QueueRow(props: QueueRowProps) {
   const progress = size ? 100 - (sizeleft / size) * 100 : 0;
   const showInteractiveImport =
     status === 'completed' && trackedDownloadStatus === 'warning';
-  const isPending =
-    status === 'delay' || status === 'downloadClientUnavailable';
+  const isPending = isPendingQueueStatus(status);
 
   return (
     <TableRow>

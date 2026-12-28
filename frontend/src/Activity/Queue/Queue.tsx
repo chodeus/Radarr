@@ -1,3 +1,4 @@
+import { difference } from 'lodash';
 import React, {
   ReactElement,
   useCallback,
@@ -30,6 +31,7 @@ import createMoviesFetchingSelector from 'Movie/createMoviesFetchingSelector';
 import { executeCommand } from 'Store/Actions/commandActions';
 import {
   clearQueue,
+  clearQueueActionErrors,
   fetchQueue,
   gotoQueuePage,
   grabQueueItems,
@@ -49,6 +51,8 @@ import {
 } from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
 import getSelectedIds from 'Utilities/Table/getSelectedIds';
+import isPendingQueueStatus from './isPendingQueueStatus';
+import QueueActionError from './QueueActionError';
 import QueueFilterModal from './QueueFilterModal';
 import QueueOptions from './QueueOptions';
 import QueueRow from './QueueRow';
@@ -74,7 +78,11 @@ function Queue() {
     totalPages,
     totalRecords,
     isGrabbing,
+    grabbingIds,
+    grabError,
     isRemoving,
+    removingIds,
+    removeError,
   } = useSelector((state: AppState) => state.queue.paged);
 
   const { count } = useSelector(createQueueStatusSelector());
@@ -93,14 +101,18 @@ function Queue() {
   const [selectState, setSelectState] = useSelectState();
   const { allSelected, allUnselected, selectedState } = selectState;
 
+  // Without the rows still being grabbed or removed, which would be sent or removed twice
   const selectedIds = useMemo(() => {
-    return getSelectedIds(selectedState);
-  }, [selectedState]);
+    return difference(getSelectedIds(selectedState), grabbingIds, removingIds);
+  }, [selectedState, grabbingIds, removingIds]);
 
-  const isPendingSelected = useMemo(() => {
-    return items.some((item) => {
-      return selectedIds.indexOf(item.id) > -1 && item.status === 'delay';
-    });
+  const pendingSelectedIds = useMemo(() => {
+    return items
+      .filter(
+        (item) =>
+          selectedIds.indexOf(item.id) > -1 && isPendingQueueStatus(item.status)
+      )
+      .map((item) => item.id);
   }, [items, selectedIds]);
 
   const [isConfirmRemoveModalOpen, setIsConfirmRemoveModalOpen] =
@@ -148,8 +160,12 @@ function Queue() {
   }, []);
 
   const handleGrabSelectedPress = useCallback(() => {
-    dispatch(grabQueueItems({ ids: selectedIds }));
-  }, [selectedIds, dispatch]);
+    dispatch(grabQueueItems({ ids: pendingSelectedIds }));
+  }, [pendingSelectedIds, dispatch]);
+
+  const handleActionErrorDismiss = useCallback(() => {
+    dispatch(clearQueueActionErrors());
+  }, [dispatch]);
 
   const handleRemoveSelectedPress = useCallback(() => {
     shouldBlockRefresh.current = true;
@@ -233,7 +249,7 @@ function Queue() {
 
   if (!shouldBlockRefresh.current) {
     currentQueue.current = (
-      <PageContentBody>
+      <>
         {isRefreshing && !isAllPopulated ? <LoadingIndicator /> : null}
 
         {!isRefreshing && hasError ? (
@@ -272,6 +288,8 @@ function Queue() {
                       isSelected={selectedState[item.id]}
                       columns={columns}
                       {...item}
+                      isGrabbing={grabbingIds.includes(item.id)}
+                      isRemoving={removingIds.includes(item.id)}
                       onSelectedChange={handleSelectedChange}
                       onQueueRowModalOpenOrClose={
                         handleQueueRowModalOpenOrClose
@@ -295,7 +313,7 @@ function Queue() {
             />
           </div>
         ) : null}
-      </PageContentBody>
+      </>
     );
   }
 
@@ -315,7 +333,7 @@ function Queue() {
           <PageToolbarButton
             label={translate('GrabSelected')}
             iconName={icons.DOWNLOAD}
-            isDisabled={disableSelectedActions || !isPendingSelected}
+            isDisabled={!pendingSelectedIds.length}
             isSpinning={isGrabbing}
             onPress={handleGrabSelectedPress}
           />
@@ -354,7 +372,16 @@ function Queue() {
         </PageToolbarSection>
       </PageToolbar>
 
-      {currentQueue.current}
+      <PageContentBody>
+        {grabError || removeError ? (
+          <QueueActionError
+            errors={[grabError, removeError]}
+            onDismiss={handleActionErrorDismiss}
+          />
+        ) : null}
+
+        {currentQueue.current}
+      </PageContentBody>
 
       <RemoveQueueItemModal
         isOpen={isConfirmRemoveModalOpen}
@@ -384,10 +411,7 @@ function Queue() {
               return false;
             }
 
-            return (
-              item.status === 'delay' ||
-              item.status === 'downloadClientUnavailable'
-            );
+            return isPendingQueueStatus(item.status);
           })
         }
         onRemovePress={handleRemoveSelectedConfirmed}
