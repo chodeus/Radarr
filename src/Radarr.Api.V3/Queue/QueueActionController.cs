@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Pending;
 using Radarr.Http;
+using Radarr.Http.ErrorManagement;
 using Radarr.Http.REST;
 
 namespace Radarr.Api.V3.Queue
@@ -41,17 +43,22 @@ namespace Radarr.Api.V3.Queue
         [Consumes("application/json")]
         public async Task<Results<Ok<object>, NotFound>> Grab([FromBody] QueueBulkResource resource)
         {
-            foreach (var id in resource.Ids)
+            var failures = new BulkFailures("grab");
+
+            foreach (var id in resource.Ids.Distinct())
             {
                 var pendingRelease = _pendingReleaseService.FindPendingQueueItem(id);
 
                 if (pendingRelease == null)
                 {
-                    throw new NotFoundException();
+                    failures.Add($"Queue item {id}", "not a pending release");
+                    continue;
                 }
 
-                await _downloadService.DownloadReport(pendingRelease.RemoteMovie, null);
+                await failures.TryAsync(pendingRelease.Title, () => _downloadService.DownloadReport(pendingRelease.RemoteMovie, null));
             }
+
+            failures.ThrowIfAny();
 
             return TypedResults.Ok<object>(new { });
         }

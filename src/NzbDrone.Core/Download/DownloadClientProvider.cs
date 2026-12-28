@@ -13,6 +13,7 @@ namespace NzbDrone.Core.Download
         IDownloadClient GetDownloadClient(DownloadProtocol downloadProtocol, int indexerId = 0, bool filterBlockedClients = false, HashSet<int> tags = null);
         IEnumerable<IDownloadClient> GetDownloadClients(bool filterBlockedClients = false);
         IDownloadClient Get(int id);
+        IDownloadClient Find(int id);
     }
 
     public class DownloadClientProvider : IProvideDownloadClient
@@ -130,6 +131,11 @@ namespace NzbDrone.Core.Download
         public IDownloadClient Get(int id)
         {
             return _downloadClientFactory.GetAvailableProviders().Single(d => d.Definition.Id == id);
+        }
+
+        public IDownloadClient Find(int id)
+        {
+            return _downloadClientFactory.GetAvailableProviders().SingleOrDefault(d => d.Definition.Id == id);
         }
 
         private IEnumerable<IDownloadClient> FilterBlockedDownloadClients(IEnumerable<IDownloadClient> clients)

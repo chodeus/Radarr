@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using FluentAssertions;
+using NLog;
+using NLog.Targets;
+using NUnit.Framework;
+using NzbDrone.Core.Download.Clients;
+using NzbDrone.Core.Exceptions;
+using NzbDrone.Test.Common;
+using Radarr.Http.ErrorManagement;
+
+namespace NzbDrone.Api.Test.Http.ErrorManagement
+{
+    [TestFixture]
+    public class BulkFailuresFixture : TestBase
+    {
+        private MemoryTarget _logs;
+
+        [SetUp]
+        public void CaptureLogs()
+        {
+            _logs = new MemoryTarget { Layout = "${level}|${message}" };
+            LogManager.Configuration.AddRuleForAllLevels(_logs);
+            LogManager.ReconfigExistingLoggers();
+        }
+
+        [TearDown]
+        public void StopCapturingLogs()
+        {
+            LogManager.Configuration.LoggingRules.Remove(LogManager.Configuration.LoggingRules.Single(r => r.Targets.Contains(_logs)));
+            LogManager.ReconfigExistingLoggers();
+        }
+
+        [Test]
+        public void should_warn_once_with_every_line_when_one_cause_fails_every_item()
+        {
+            var failures = new BulkFailures("remove");
+
+            failures.Try("Movie.One.2020.1080p", () => throw new DownloadClientException("Failed to remove torrent from qBittorrent"));
+            failures.Try("Movie.Two.2021.1080p", () => throw new DownloadClientException("Failed to remove torrent from qBittorrent"));
+            failures.Try("Movie.Three.2022.1080p", () => throw new Radarr.Http.REST.BadRequestException("Download client qBittorrent is disabled, deleted or has invalid settings"));
+
+            var answer = Assert.Throws<NzbDroneClientException>(failures.ThrowIfAny);
+
+            const string message = "Couldn't remove:\n" +
+                                   "Movie.One.2020.1080p: Failed to remove torrent from qBittorrent\n" +
+                                   "Movie.Two.2021.1080p: Failed to remove torrent from qBittorrent\n" +
+                                   "Movie.Three.2022.1080p: Download client qBittorrent is disabled, deleted or has invalid settings";
+
+            answer.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            answer.Message.Should().Be(message);
+            Logged().Should().Equal(
+                "Debug|Couldn't remove Movie.One.2020.1080p",
+                "Debug|Couldn't remove Movie.Two.2021.1080p",
+                "Debug|Couldn't remove Movie.Three.2022.1080p",
+                "Warn|" + message);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_log_an_unexpected_failure_as_an_error_once_however_many_items_it_fails()
+        {
+            var failures = new BulkFailures("grab");
+
+            failures.Try("Movie.One.2020.1080p", () => throw new NullReferenceException("Object reference not set to an instance of an object."));
+            failures.Try("Movie.Two.2021.1080p", () => throw new NullReferenceException("Object reference not set to an instance of an object."));
+
+            Assert.Throws<NzbDroneClientException>(failures.ThrowIfAny);
+
+            Logged().Should().Equal(
+                "Error|Couldn't grab Movie.One.2020.1080p",
+                "Debug|Couldn't grab Movie.Two.2021.1080p",
+                "Warn|Couldn't grab:\n" +
+                "Movie.One.2020.1080p: Object reference not set to an instance of an object.\n" +
+                "Movie.Two.2021.1080p: Object reference not set to an instance of an object.");
+            ExceptionVerification.ExpectedErrors(1);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        private IEnumerable<string> Logged() => _logs.Logs.Where(l => !l.StartsWith("Trace|", StringComparison.Ordinal) && !l.Contains("--- "));
+    }
+}
