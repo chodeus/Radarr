@@ -190,5 +190,11 @@ namespace NzbDrone.Core.Download
         {
             throw new NotSupportedException(Name + " does not support marking items as imported");
         }
+
+        public virtual bool CanRenameItem => false;
+
+        public virtual void RenameItem(DownloadClientItem downloadClientItem, string title)
+        {
+        }
     }
 }
