@@ -7,7 +7,7 @@
 - **The same release isn't grabbed twice** — branch [`fix/same-release-regrab`](https://github.com/chodeus/Radarr/tree/fix/same-release-regrab)
   - A queued download is scored from its torrent name. When that name lacks what the grabbed title had, such as Atmos or HDR10+, the same release from another feed used to pass as an upgrade and be grabbed again while the first was still downloading.
   - A release is now refused while a download with the same torrent hash, or the same title as its torrent name or grabbed title, is in the queue. Case, separators and a file extension are ignored. Scores are unchanged.
-  - A release is also refused when the movie's current file was imported from it. Deleting that file, or losing it from disk, allows it again.
+  - A release is also refused when the movie's current file was imported from it. Deleting that file, or losing it from disk, allows it again. Renaming or converting it outside Radarr doesn't.
 - **qBittorrent names match the grab** — branch [`feat/rename-to-release-title`](https://github.com/chodeus/Radarr/tree/feat/rename-to-release-title), built on `fix/same-release-regrab`
   - Rename to Release Title, a qBittorrent setting that is off by default. While a torrent downloads or its import is blocked, it is renamed to the grabbed release title when that title has a higher quality or custom format score than the torrent's name, or when only that title can be read.
   - The queue and the import then score the name the release was grabbed for, such as one with IMAX or TrueHD in it. Scores stay those of one real name, never the higher of two.
