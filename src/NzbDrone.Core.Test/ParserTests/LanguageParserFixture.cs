@@ -1,7 +1,9 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using FluentAssertions;
 using NUnit.Framework;
+using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Test.Framework;
@@ -44,6 +46,11 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Movie Title - 2022.en.sdh.sub")]
         [TestCase("Movie Title - 2022.en.forced.sub")]
         [TestCase("Movie Title - 2022.en.sdh.forced.sub")]
+        [TestCase("Movie Title - 2022.en.hi.sub")]
+        [TestCase("Movie Title - 2022.eng.HI.sub")]
+        [TestCase("Movie Title - 2022.en.forced.hi.sub")]
+        [TestCase("Movie Title - 2022.en.hi.forced.sub")]
+        [TestCase("Movie_Title_2022_en_hi.sub")]
         public void should_parse_subtitle_language_english(string fileName)
         {
             var result = LanguageParser.ParseSubtitleLanguage(fileName);
@@ -552,6 +559,19 @@ namespace NzbDrone.Core.Test.ParserTests
             result.Should().Be(Language.English);
         }
 
+        [TestCase("Movie.Title.2022.hi.srt")]
+        [TestCase("Movie.Title.2022.hin.srt")]
+        [TestCase("Movie.Title.2022.hi.sdh.srt")]
+        [TestCase("Movie.Title.2022.hi.forced.srt")]
+        [TestCase("Movie.Title.2022.1080p.BluRay.x264-FGT.hi.srt")]
+        [TestCase("Dr No.hi.srt")]
+        [TestCase("Movie.Title.2022.1080p.BluRay.DTS.hi.srt")]
+        public void should_parse_subtitle_language_hindi(string fileName)
+        {
+            LanguageParser.ParseSubtitleLanguage(fileName).Should().Be(Language.Hindi);
+            LanguageParser.ParseLanguageTags(fileName).Should().NotContain("hi");
+        }
+
         [TestCase("Movie Title.sub")]
         public void should_parse_subtitle_language_unknown(string fileName)
         {
@@ -611,6 +631,11 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Name (2020) - [AAC 2.0].testtitle.forced.fra.ass", new[] { "forced" }, "testtitle", "French")]
         [TestCase("Name (2020) - [AAC 2.0].fra.forced.testtitle.ass", new[] { "forced" }, "testtitle", "French")]
         [TestCase("Name (2020) - [AAC 2.0].forced.fra.testtitle.ass", new[] { "forced" }, "testtitle", "French")]
+        [TestCase("Name (2020) - [AAC 2.0].testtitle.eng.hi.ass", new[] { "hi" }, "testtitle", "English")]
+        [TestCase("Name (2020) - [AAC 2.0].testtitle.eng.forced.hi.ass", new[] { "forced", "hi" }, "testtitle", "English")]
+        [TestCase("Name (2020) - [AAC 2.0].eng.hi.testtitle.ass", new[] { "hi" }, "testtitle", "English")]
+        [TestCase("Name (2020) - [AAC 2.0].testtitle.hi.ass", new string[0], "testtitle", "Hindi")]
+        [TestCase("Name (2020) - [AAC 2.0].testtitle.hi.forced.ass", new[] { "forced" }, "testtitle", "Hindi")]
         [TestCase("Name (2020) - [AAC 2.0].ru-something-else.srt", new string[0], "something-else", "Russian")]
         [TestCase("Name (2020) - [AAC 2.0].Full Subtitles.eng.ass", new string[0], "Full Subtitles", "English")]
         [TestCase("Name (2020) - [AAC 2.0].mytitle - 1.en.ass", new string[0], "mytitle", "English")]
@@ -657,6 +682,27 @@ namespace NzbDrone.Core.Test.ParserTests
             {
                 CultureInfo.CurrentCulture = currentCulture;
             }
+        }
+
+        [TestCase("Name.2022.x264.Hin.Eng.hi.srt", "")]
+        [TestCase("Name.2022.x264.Hin.Eng.hi.forced.srt", "forced")]
+        [TestCase("Name.2022.x264.Hin.Eng.forced.hi.srt", "forced")]
+        public void should_parse_hi_after_the_name_of_the_video_as_hindi(string fileName, string tag)
+        {
+            var result = LanguageParser.ParseHindiAfterVideoName(fileName, null, "", "Other.Name", "name.2022.x264.Hin.Eng");
+
+            result.Language.Should().Be(Language.Hindi);
+            result.LanguageTags.Should().BeEquivalentTo(tag.IsNullOrWhiteSpace() ? Array.Empty<string>() : new[] { tag });
+        }
+
+        [TestCase("Name.2022.x264.Hin.Eng.en.hi.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng.fr.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng.Delhi.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng2.hi.srt")]
+        public void should_not_parse_anything_else_after_the_name_of_the_video_as_hindi(string fileName)
+        {
+            LanguageParser.ParseHindiAfterVideoName(fileName, "Name.2022.x264.Hin.Eng").Should().BeNull();
         }
     }
 }

@@ -75,6 +75,8 @@ namespace NzbDrone.Core.Test.Extras.Subtitles
         [TestCase("Movie.Title.2022.en.srt", "Movie Title - 2022.en.srt")]
         [TestCase("Movie.Title.2022.english.srt", "Movie Title - 2022.en.srt")]
         [TestCase("Movie Title 2022_en_sdh_forced.srt", "Movie Title - 2022.en.sdh.forced.srt")]
+        [TestCase("Movie.Title.2022.en.hi.srt", "Movie Title - 2022.en.hi.srt")]
+        [TestCase("Movie.Title.2022.hi.srt", "Movie Title - 2022.hi.srt")]
         [TestCase("Movie_Title_2022 en.srt", "Movie Title - 2022.en.srt")]
         [TestCase(@"Subs\Movie.Title.2022\2_en.srt", "Movie Title - 2022.en.srt")]
         [TestCase("sub.srt", "Movie Title - 2022.srt")]
@@ -174,6 +176,18 @@ namespace NzbDrone.Core.Test.Extras.Subtitles
             results[0].RelativePath.AsOsAgnostic().PathEquals(expectedOutputPath.AsOsAgnostic()).Should().Be(true);
 
             ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [TestCase("hi.srt", "hi.srt")]
+        [TestCase("en.hi.srt", "en.hi.srt")]
+        public void should_not_take_the_language_from_the_name_of_the_video(string subtitle, string expected)
+        {
+            _localMovie.Path = Path.Combine(_releaseFolder, "Movie.Title.2022.Hin.Eng.mkv");
+
+            var results = Subject.ImportFiles(_localMovie, _movieFile, new List<string> { Path.Combine(_releaseFolder, "Movie.Title.2022.Hin.Eng." + subtitle) }, true).ToList();
+
+            results.Should().ContainSingle();
+            results[0].RelativePath.Should().Be("Movie Title - 2022." + expected);
         }
     }
 }
