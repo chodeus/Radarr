@@ -493,14 +493,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 var importMovie = groupedTrackedDownload.First().ImportResult.ImportDecision.LocalMovie.Movie;
                 var outputPath = trackedDownload.ImportItem.OutputPath.FullPath;
 
-                if (_diskProvider.FolderExists(outputPath))
+                if (_diskProvider.FolderExists(outputPath) && trackedDownload.DownloadItem.CanMoveFiles)
                 {
-                    if (_downloadedMovieImportService.ShouldDeleteFolder(
-                            new DirectoryInfo(outputPath),
-                            importMovie) && trackedDownload.DownloadItem.CanMoveFiles)
-                    {
-                        _diskProvider.DeleteFolder(outputPath, true);
-                    }
+                    _downloadedMovieImportService.DeleteImportedFolder(new DirectoryInfo(outputPath), importMovie);
                 }
 
                 if (groupedTrackedDownload.Select(c => c.ImportResult).Any(c => c.Result == ImportResultType.Imported))

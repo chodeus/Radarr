@@ -20,7 +20,7 @@ namespace NzbDrone.Core.MediaFiles
     {
         List<ImportResult> ProcessRootFolder(DirectoryInfo directoryInfo);
         List<ImportResult> ProcessPath(string path, ImportMode importMode = ImportMode.Auto, Movie movie = null, DownloadClientItem downloadClientItem = null);
-        bool ShouldDeleteFolder(DirectoryInfo directoryInfo, Movie movie);
+        void DeleteImportedFolder(DirectoryInfo directoryInfo, Movie movie);
     }
 
     public class DownloadedMovieImportService : IDownloadedMovieImportService
@@ -113,7 +113,31 @@ namespace NzbDrone.Core.MediaFiles
             return new List<ImportResult>();
         }
 
-        public bool ShouldDeleteFolder(DirectoryInfo directoryInfo, Movie movie)
+        // A folder that can't be deleted must not stop the rest of an import
+        public void DeleteImportedFolder(DirectoryInfo directoryInfo, Movie movie)
+        {
+            if (!ShouldDeleteFolder(directoryInfo, movie))
+            {
+                return;
+            }
+
+            _logger.Debug("Deleting folder after importing valid files");
+
+            try
+            {
+                _diskProvider.DeleteFolder(directoryInfo.FullName, true);
+            }
+            catch (DirectoryNotFoundException e)
+            {
+                _logger.Debug(e, "Folder is already gone after importing: {0}", e.Message);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _logger.Warn(e, "Unable to delete folder after importing: {0}", e.Message);
+            }
+        }
+
+        private bool ShouldDeleteFolder(DirectoryInfo directoryInfo, Movie movie)
         {
             try
             {
@@ -224,19 +248,9 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             if (importMode == ImportMode.Move &&
-                importResults.Any(i => i.Result == ImportResultType.Imported) &&
-                ShouldDeleteFolder(directoryInfo, movie))
+                importResults.Any(i => i.Result == ImportResultType.Imported))
             {
-                _logger.Debug("Deleting folder after importing valid files");
-
-                try
-                {
-                    _diskProvider.DeleteFolder(directoryInfo.FullName, true);
-                }
-                catch (IOException e)
-                {
-                    _logger.Debug(e, "Unable to delete folder after importing: {0}", e.Message);
-                }
+                DeleteImportedFolder(directoryInfo, movie);
             }
             else if (importResults.Empty())
             {

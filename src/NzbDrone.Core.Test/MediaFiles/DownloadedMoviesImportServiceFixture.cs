@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -505,6 +506,25 @@ namespace NzbDrone.Core.Test.MediaFiles
         {
             Mocker.GetMock<IImportApprovedMovie>().Verify(c => c.Import(It.IsAny<List<ImportDecision>>(), true, null, ImportMode.Auto),
                 Times.Once());
+        }
+
+        [TestCase(typeof(UnauthorizedAccessException), 1)]
+        [TestCase(typeof(IOException), 1)]
+        [TestCase(typeof(DirectoryNotFoundException), 0)]
+        public void should_return_the_import_and_warn_only_when_the_folder_stays_behind(Type exception, int warnings)
+        {
+            GivenValidMovie();
+            GivenSuccessfulImport();
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.DeleteFolder(It.IsAny<string>(), true))
+                  .Throws((Exception)Activator.CreateInstance(exception));
+
+            var results = Subject.ProcessPath(_droneFactory, ImportMode.Move, _trackedDownload.RemoteMovie.Movie, _trackedDownload.DownloadItem);
+
+            results.Should().ContainSingle(r => r.Result == ImportResultType.Imported);
+
+            ExceptionVerification.ExpectedWarns(warnings);
         }
     }
 }
