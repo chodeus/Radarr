@@ -7,6 +7,7 @@ import Icon from 'Components/Icon';
 import { filterBuilderTypes, filterBuilderValueTypes, icons, sortDirections } from 'Helpers/Props';
 import { createThunk, handleThunks } from 'Store/thunks';
 import createAjaxRequest from 'Utilities/createAjaxRequest';
+import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import serverSideCollectionHandlers from 'Utilities/serverSideCollectionHandlers';
 import translate from 'Utilities/String/translate';
 import { set, updateItem } from './baseActions';
@@ -56,7 +57,9 @@ export const defaultState = {
     error: null,
     items: [],
     isGrabbing: false,
+    grabError: null,
     isRemoving: false,
+    removeError: null,
 
     columns: [
       {
@@ -233,6 +236,14 @@ function fetchDataAugmenter(getState, payload, data) {
   data.includeUnknownMovieItems = getState().queue.options.includeUnknownMovieItems;
 }
 
+// Added to the errors shown, as actions on several rows can fail side by side
+function addActionError(previousErrors, xhr, fallbackError, title) {
+  const content = xhr.responseJSON?.content;
+  const message = typeof content === 'string' ? content : getErrorMessage(xhr, fallbackError);
+
+  return [previousErrors, title ? `${title}: ${message}` : message].filter(Boolean).join('\n');
+}
+
 //
 // Actions Types
 
@@ -252,6 +263,7 @@ export const SET_QUEUE_FILTER = 'queue/setQueueFilter';
 export const SET_QUEUE_TABLE_OPTION = 'queue/setQueueTableOption';
 export const SET_QUEUE_OPTION = 'queue/setQueueOption';
 export const CLEAR_QUEUE = 'queue/clearQueue';
+export const CLEAR_QUEUE_ACTION_ERRORS = 'queue/clearQueueActionErrors';
 
 export const GRAB_QUEUE_ITEM = 'queue/grabQueueItem';
 export const GRAB_QUEUE_ITEMS = 'queue/grabQueueItems';
@@ -277,6 +289,7 @@ export const setQueueFilter = createThunk(SET_QUEUE_FILTER);
 export const setQueueTableOption = createAction(SET_QUEUE_TABLE_OPTION);
 export const setQueueOption = createAction(SET_QUEUE_OPTION);
 export const clearQueue = createAction(CLEAR_QUEUE);
+export const clearQueueActionErrors = createAction(CLEAR_QUEUE_ACTION_ERRORS);
 
 export const grabQueueItem = createThunk(GRAB_QUEUE_ITEM);
 export const grabQueueItems = createThunk(GRAB_QUEUE_ITEMS);
@@ -287,6 +300,17 @@ export const removeQueueItems = createThunk(REMOVE_QUEUE_ITEMS);
 // Helpers
 
 const fetchQueueDetailsHelper = createFetchHandler(details, '/queue/details');
+
+function getQueueItemTitle(getState, id) {
+  return getState().queue.paged.items.find((item) => item.id === id)?.title;
+}
+
+// 409 names the items that failed: the others were grabbed or removed
+function refetchAfterPartialFailure(dispatch, xhr) {
+  if (xhr.status === 409) {
+    dispatch(fetchQueue());
+  }
+}
 
 //
 // Action Handlers
@@ -328,8 +352,12 @@ export const actionHandlers = handleThunks({
 
   [GRAB_QUEUE_ITEM]: function(getState, payload, dispatch) {
     const id = payload.id;
+    const title = getQueueItemTitle(getState, id);
 
-    dispatch(updateItem({ section: paged, id, isGrabbing: true }));
+    dispatch(batchActions([
+      updateItem({ section: paged, id, updateOnly: true, isGrabbing: true }),
+      set({ section: paged, grabError: null })
+    ]));
 
     const promise = createAjaxRequest({
       url: `/queue/grab/${id}`,
@@ -337,24 +365,25 @@ export const actionHandlers = handleThunks({
     }).request;
 
     promise.done((data) => {
-      dispatch(batchActions([
-        fetchQueue(),
-
-        set({
-          section: paged,
-          isGrabbing: false,
-          grabError: null
-        })
-      ]));
+      dispatch(updateItem({ section: paged, id, updateOnly: true, isGrabbing: false }));
+      dispatch(fetchQueue());
     });
 
     promise.fail((xhr) => {
-      dispatch(updateItem({
-        section: paged,
-        id,
-        isGrabbing: false,
-        grabError: xhr
-      }));
+      dispatch(batchActions([
+        updateItem({
+          section: paged,
+          id,
+          updateOnly: true,
+          isGrabbing: false,
+          grabError: xhr
+        }),
+
+        set({
+          section: paged,
+          grabError: addActionError(getState().queue.paged.grabError, xhr, translate('GrabQueueItemError'), title)
+        })
+      ]));
     });
   },
 
@@ -366,13 +395,15 @@ export const actionHandlers = handleThunks({
         return updateItem({
           section: paged,
           id,
+          updateOnly: true,
           isGrabbing: true
         });
       }),
 
       set({
         section: paged,
-        isGrabbing: true
+        isGrabbing: true,
+        grabError: null
       })
     ]));
 
@@ -391,6 +422,7 @@ export const actionHandlers = handleThunks({
           return updateItem({
             section: paged,
             id,
+            updateOnly: true,
             isGrabbing: false,
             grabError: null
           });
@@ -398,8 +430,7 @@ export const actionHandlers = handleThunks({
 
         set({
           section: paged,
-          isGrabbing: false,
-          grabError: null
+          isGrabbing: false
         })
       ]));
     });
@@ -410,13 +441,20 @@ export const actionHandlers = handleThunks({
           return updateItem({
             section: paged,
             id,
+            updateOnly: true,
             isGrabbing: false,
             grabError: null
           });
         }),
 
-        set({ section: paged, isGrabbing: false })
+        set({
+          section: paged,
+          isGrabbing: false,
+          grabError: addActionError(getState().queue.paged.grabError, xhr, translate('GrabQueueItemError'))
+        })
       ]));
+
+      refetchAfterPartialFailure(dispatch, xhr);
     });
   },
 
@@ -429,7 +467,12 @@ export const actionHandlers = handleThunks({
       changeCategory
     } = payload;
 
-    dispatch(updateItem({ section: paged, id, isRemoving: true }));
+    const title = getQueueItemTitle(getState, id);
+
+    dispatch(batchActions([
+      updateItem({ section: paged, id, updateOnly: true, isRemoving: true }),
+      set({ section: paged, removeError: null })
+    ]));
 
     const promise = createAjaxRequest({
       url: `/queue/${id}?removeFromClient=${remove}&blocklist=${blocklist}&skipRedownload=${skipRedownload}&changeCategory=${changeCategory}`,
@@ -441,7 +484,14 @@ export const actionHandlers = handleThunks({
     });
 
     promise.fail((xhr) => {
-      dispatch(updateItem({ section: paged, id, isRemoving: false }));
+      dispatch(batchActions([
+        updateItem({ section: paged, id, updateOnly: true, isRemoving: false }),
+
+        set({
+          section: paged,
+          removeError: addActionError(getState().queue.paged.removeError, xhr, translate('RemoveFromQueueError'), title)
+        })
+      ]));
     });
   },
 
@@ -459,11 +509,12 @@ export const actionHandlers = handleThunks({
         return updateItem({
           section: paged,
           id,
+          updateOnly: true,
           isRemoving: true
         });
       }),
 
-      set({ section: paged, isRemoving: true })
+      set({ section: paged, isRemoving: true, removeError: null })
     ]));
 
     const promise = createAjaxRequest({
@@ -487,12 +538,19 @@ export const actionHandlers = handleThunks({
           return updateItem({
             section: paged,
             id,
+            updateOnly: true,
             isRemoving: false
           });
         }),
 
-        set({ section: paged, isRemoving: false })
+        set({
+          section: paged,
+          isRemoving: false,
+          removeError: addActionError(getState().queue.paged.removeError, xhr, translate('RemoveFromQueueError'))
+        })
       ]));
+
+      refetchAfterPartialFailure(dispatch, xhr);
     });
   }
 });
@@ -524,7 +582,14 @@ export const reducers = createHandleActions({
     error: null,
     items: [],
     totalPages: 0,
-    totalRecords: 0
+    totalRecords: 0,
+    grabError: null,
+    removeError: null
+  }),
+
+  [CLEAR_QUEUE_ACTION_ERRORS]: createClearReducer(paged, {
+    grabError: null,
+    removeError: null
   })
 
 }, defaultState, section);

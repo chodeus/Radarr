@@ -2,7 +2,6 @@ import Queue from 'typings/Queue';
 import AppSectionState, {
   AppSectionFilterState,
   AppSectionItemState,
-  Error,
   PagedAppSectionState,
   TableAppSectionState,
 } from './AppSectionState';
@@ -27,9 +26,9 @@ export interface QueuePagedAppState
     PagedAppSectionState,
     TableAppSectionState {
   isGrabbing: boolean;
-  grabError: Error;
+  grabError: string | null;
   isRemoving: boolean;
-  removeError: Error;
+  removeError: string | null;
 }
 
 interface QueueAppState {

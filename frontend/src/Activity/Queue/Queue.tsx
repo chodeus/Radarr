@@ -30,6 +30,7 @@ import createMoviesFetchingSelector from 'Movie/createMoviesFetchingSelector';
 import { executeCommand } from 'Store/Actions/commandActions';
 import {
   clearQueue,
+  clearQueueActionErrors,
   fetchQueue,
   gotoQueuePage,
   grabQueueItems,
@@ -49,6 +50,8 @@ import {
 } from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
 import getSelectedIds from 'Utilities/Table/getSelectedIds';
+import isPendingQueueStatus from './isPendingQueueStatus';
+import QueueActionError from './QueueActionError';
 import QueueFilterModal from './QueueFilterModal';
 import QueueOptions from './QueueOptions';
 import QueueRow from './QueueRow';
@@ -74,7 +77,9 @@ function Queue() {
     totalPages,
     totalRecords,
     isGrabbing,
+    grabError,
     isRemoving,
+    removeError,
   } = useSelector((state: AppState) => state.queue.paged);
 
   const { count } = useSelector(createQueueStatusSelector());
@@ -97,10 +102,13 @@ function Queue() {
     return getSelectedIds(selectedState);
   }, [selectedState]);
 
-  const isPendingSelected = useMemo(() => {
-    return items.some((item) => {
-      return selectedIds.indexOf(item.id) > -1 && item.status === 'delay';
-    });
+  const pendingSelectedIds = useMemo(() => {
+    return items
+      .filter(
+        (item) =>
+          selectedIds.indexOf(item.id) > -1 && isPendingQueueStatus(item.status)
+      )
+      .map((item) => item.id);
   }, [items, selectedIds]);
 
   const [isConfirmRemoveModalOpen, setIsConfirmRemoveModalOpen] =
@@ -148,8 +156,12 @@ function Queue() {
   }, []);
 
   const handleGrabSelectedPress = useCallback(() => {
-    dispatch(grabQueueItems({ ids: selectedIds }));
-  }, [selectedIds, dispatch]);
+    dispatch(grabQueueItems({ ids: pendingSelectedIds }));
+  }, [pendingSelectedIds, dispatch]);
+
+  const handleActionErrorDismiss = useCallback(() => {
+    dispatch(clearQueueActionErrors());
+  }, [dispatch]);
 
   const handleRemoveSelectedPress = useCallback(() => {
     shouldBlockRefresh.current = true;
@@ -234,6 +246,13 @@ function Queue() {
   if (!shouldBlockRefresh.current) {
     currentQueue.current = (
       <PageContentBody>
+        {grabError || removeError ? (
+          <QueueActionError
+            errors={[grabError, removeError]}
+            onDismiss={handleActionErrorDismiss}
+          />
+        ) : null}
+
         {isRefreshing && !isAllPopulated ? <LoadingIndicator /> : null}
 
         {!isRefreshing && hasError ? (
@@ -315,7 +334,7 @@ function Queue() {
           <PageToolbarButton
             label={translate('GrabSelected')}
             iconName={icons.DOWNLOAD}
-            isDisabled={disableSelectedActions || !isPendingSelected}
+            isDisabled={!pendingSelectedIds.length}
             isSpinning={isGrabbing}
             onPress={handleGrabSelectedPress}
           />
@@ -384,10 +403,7 @@ function Queue() {
               return false;
             }
 
-            return (
-              item.status === 'delay' ||
-              item.status === 'downloadClientUnavailable'
-            );
+            return isPendingQueueStatus(item.status);
           })
         }
         onRemovePress={handleRemoveSelectedConfirmed}
