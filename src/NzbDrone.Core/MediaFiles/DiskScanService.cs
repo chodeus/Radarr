@@ -264,7 +264,12 @@ namespace NzbDrone.Core.MediaFiles
 
         private void RemoveEmptyMovieFolder(string path)
         {
-            if (_configService.DeleteEmptyFolders)
+            if (!_configService.DeleteEmptyFolders)
+            {
+                return;
+            }
+
+            try
             {
                 _diskProvider.RemoveEmptySubfolders(path);
 
@@ -272,6 +277,11 @@ namespace NzbDrone.Core.MediaFiles
                 {
                     _diskProvider.DeleteFolder(path, true);
                 }
+            }
+            catch (Exception ex)
+            {
+                // The scan has to finish: the search for a new movie and extra files wait for its end
+                _logger.Warn(ex, "Unable to delete empty folders in: {0}", path);
             }
         }
 

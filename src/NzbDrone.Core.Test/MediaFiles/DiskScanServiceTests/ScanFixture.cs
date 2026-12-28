@@ -513,5 +513,31 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
             Mocker.GetMock<IEventAggregator>()
                   .Verify(v => v.PublishEvent(It.Is<MovieScannedEvent>(c => c.Movie == _movie && c.PossibleExtraFiles.Count == 0)), Times.Once());
         }
+
+        [Test]
+        public void should_finish_the_scan_when_the_empty_movie_folder_cannot_be_deleted()
+        {
+            GivenMovieFolder();
+            GivenFiles(new List<string>());
+
+            Mocker.GetMock<IConfigService>()
+                  .Setup(s => s.DeleteEmptyFolders)
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderEmpty(_movie.Path))
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.DeleteFolder(_movie.Path, true))
+                  .Throws(new UnauthorizedAccessException("Access to the path is denied."));
+
+            Subject.Scan(_movie);
+
+            Mocker.GetMock<IEventAggregator>()
+                  .Verify(v => v.PublishEvent(It.Is<MovieScannedEvent>(c => c.Movie == _movie)), Times.Once());
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
     }
 }
