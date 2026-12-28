@@ -558,8 +558,7 @@ namespace NzbDrone.Core.Parser
 
             var match = videoNames.Where(name => name.IsNotNullOrWhiteSpace())
                                   .Select(name => name.Normalize())
-                                  .Where(name => simpleFilename.StartsWith(name, StringComparison.OrdinalIgnoreCase))
-                                  .Select(name => HindiSuffixRegex.Match(simpleFilename[name.Length..]))
+                                  .Select(name => HindiSuffixRegex.Match(simpleFilename[SharedNameLength(simpleFilename, name)..]))
                                   .FirstOrDefault(m => m.Success);
 
             if (match == null)
@@ -572,6 +571,14 @@ namespace NzbDrone.Core.Parser
                 LanguageTags = match.Groups["tags"].Captures.Select(tag => tag.Value.ToLowerInvariant()).ToList(),
                 Language = Language.Hindi
             };
+        }
+
+        // A subtitle can shorten the name of the video ("Dr.No.hi" for "Dr.No.1962"), so count the whole words they share
+        private static int SharedNameLength(string fileName, string videoName)
+        {
+            var shared = fileName.Zip(videoName).TakeWhile(c => char.ToUpperInvariant(c.First) == char.ToUpperInvariant(c.Second)).Count();
+
+            return shared == videoName.Length ? shared : Math.Max(0, fileName[..shared].LastIndexOfAny(new[] { '-', '_', '.', ' ' }));
         }
 
         public static SubtitleTitleInfo ParseSubtitleLanguageInformation(string fileName)

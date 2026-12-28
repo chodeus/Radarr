@@ -72,6 +72,25 @@ namespace NzbDrone.Core.Test.MediaFiles.movieImport.Aggregation.Aggregators
             subtitleTitleInfo.LanguageTags.Should().BeEmpty();
         }
 
+        [TestCase("Dr.No.1962.1080p.mkv", "Dr.No.hi.srt")]
+        [TestCase("Dr.No.HDTV.1962.mkv", "dr.no.hi.srt")]
+        [TestCase("Making.It.2020.1080p.mkv", "Making.It.forced.hi.srt")]
+        public void should_not_take_the_language_from_a_shortened_video_name(string video, string subtitle)
+        {
+            Subject.CleanSubtitleTitleInfo(new MovieFile { RelativePath = video }, subtitle, null).Language.Should().Be(Language.Hindi);
+        }
+
+        [TestCase("Movie.English.1080p.mkv", "Movie.en.hi.srt")]
+        [TestCase("Dr.No.1962.1080p.mkv", "Dr.No.en.hi.srt")]
+        [TestCase("Dr.Nora.1962.1080p.mkv", "Dr.no.hi.srt")]
+        public void should_keep_a_language_that_is_not_part_of_the_video_name(string video, string subtitle)
+        {
+            var subtitleTitleInfo = Subject.CleanSubtitleTitleInfo(new MovieFile { RelativePath = video }, subtitle, null);
+
+            subtitleTitleInfo.Language.Should().NotBe(Language.Hindi);
+            subtitleTitleInfo.LanguageTags.Should().BeEquivalentTo("hi");
+        }
+
         // A name saved on macOS can spell each accent as its own character
         [TestCase(NormalizationForm.FormD, NormalizationForm.FormC)]
         [TestCase(NormalizationForm.FormC, NormalizationForm.FormD)]
