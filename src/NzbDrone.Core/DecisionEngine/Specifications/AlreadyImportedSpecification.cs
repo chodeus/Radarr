@@ -62,16 +62,16 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
 
                 if (release is TorrentInfo torrentInfo && IsSameDownload(torrentInfo.InfoHash, imported.DownloadId))
                 {
-                    _logger.Debug("Has same torrent hash as a grabbed and imported release");
-                    return DownloadSpecDecision.Reject(DownloadRejectionReason.AlreadyImportedSameHash, "Has same torrent hash as a grabbed and imported release");
+                    _logger.Debug("Has same torrent hash as a previously imported release");
+                    return DownloadSpecDecision.Reject(DownloadRejectionReason.AlreadyImportedSameHash, "Has same torrent hash as a previously imported release");
                 }
 
                 // Only based on title because a release with the same title on another indexer/released at
                 // a different time very likely has the exact same content and we don't need to also try it.
                 if (GetReleaseTitles(historyForMovie, imported).Any(title => release.Title.IsSameReleaseTitle(title)))
                 {
-                    _logger.Debug("Has same release name as a grabbed and imported release");
-                    return DownloadSpecDecision.Reject(DownloadRejectionReason.AlreadyImportedSameName, "Has same release name as a grabbed and imported release");
+                    _logger.Debug("Has same release name as a previously imported release");
+                    return DownloadSpecDecision.Reject(DownloadRejectionReason.AlreadyImportedSameName, "Has same release name as a previously imported release");
                 }
             }
 
