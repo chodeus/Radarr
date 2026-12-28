@@ -21,6 +21,10 @@
   - "Unrated Director's Cut" was read as "Unrated" only. File names and custom formats that match an edition now see all of it.
   - Only editions that follow each other are joined. A second one further along the name is still ignored.
   - When the edition stands before the year, no part of it stays in the movie title.
+- **A crashed import is tried again** — branch [`fix/crashed-import-retry`](https://github.com/chodeus/Radarr/tree/fix/crashed-import-retry)
+  - An import that failed with an unexpected error left its download on "Importing" until a restart, with only a debug line in the log.
+  - The download now goes back to waiting for import, the queue shows the error, and the import is tried again at the next check.
+  - The error is logged once as an error; the same one on later tries is a debug line.
 
 ## Running it
 

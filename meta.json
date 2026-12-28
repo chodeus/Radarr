@@ -1,7 +1,7 @@
 {
-  "pr_branches": "fix/same-release-regrab feat/rename-to-release-title fix/hearing-impaired-subtitles fix/several-editions",
+  "pr_branches": "fix/same-release-regrab feat/rename-to-release-title fix/hearing-impaired-subtitles fix/several-editions fix/crashed-import-retry",
   "pr_repo": "chodeus/Radarr",
-  "pr_shas": "eaf8966cbd7fb7ff15687c7430ef8726e8a2a1c2 935f575be03f15f1ce84454fc98eb7fd94969855 8526ac8a1116cc57cd3ed25e07bff3fa21552514 151e804dc0f6ae46cedf436076e09cb8aad6a026",
+  "pr_shas": "eaf8966cbd7fb7ff15687c7430ef8726e8a2a1c2 935f575be03f15f1ce84454fc98eb7fd94969855 8526ac8a1116cc57cd3ed25e07bff3fa21552514 151e804dc0f6ae46cedf436076e09cb8aad6a026 062d85ea6a7aed31765ea250e1f9d6e85132933d",
   "radarr_branch": "develop",
   "radarr_repo": "Radarr/Radarr",
   "radarr_sha": "165227518482f001ed3a18c86175e2a12072b9cb",
@@ -11,7 +11,7 @@
   "upstream_digest__command": "docker buildx imagetools inspect \"$(jq -re '.upstream_image' < meta.json):$(jq -re '.upstream_tag' < meta.json)\" --format '{{json .Manifest}}' | jq -re '.digest | select(test(\"^sha256:[0-9a-f]{64}$\"))'",
   "upstream_image": "ghcr.io/chodeus/base",
   "upstream_tag": "latest",
-  "version": "7.2.1-1652275-4e98815",
+  "version": "7.2.1-1652275-5a8bb22",
   "version__command": "radarr_sha=$(jq -re '.radarr_sha' < meta.json) && pr=$(jq -re '.pr_shas' < meta.json | git hash-object --stdin) && major=$(curl -fsSL \"https://raw.githubusercontent.com/$(jq -re '.radarr_repo' < meta.json)/${radarr_sha}/azure-pipelines.yml\" | sed -n \"s/^ *majorVersion: '\\([0-9.]*\\)'.*/\\1/p\") && test -n \"${major}\" && echo \"${major}-${radarr_sha:0:7}-${pr:0:7}\"",
   "version_branch": "develop"
 }
