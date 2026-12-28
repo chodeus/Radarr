@@ -291,6 +291,8 @@ namespace NzbDrone.Core.Test.MovieTests
             Stored(_otherMovie).Tags.Should().BeEquivalentTo(new[] { 5 });
             Mocker.GetMock<IDiskScanService>()
                   .Verify(v => v.Scan(It.Is<Movie>(m => m.Id == _movie.Id)), Times.Never());
+
+            ExceptionVerification.ExpectedErrors(0);
         }
 
         [Test]
