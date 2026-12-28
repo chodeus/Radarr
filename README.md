@@ -25,6 +25,9 @@
   - An import that failed with an unexpected error left its download on "Importing" until a restart, with only a debug line in the log.
   - The download now goes back to waiting for import, the queue shows the error, and the import is tried again at the next check.
   - The error is logged once as an error; the same one on later tries is a debug line.
+- **Deleting several movies deletes all their files** — branch [`fix/delete-several-movies`](https://github.com/chodeus/Radarr/tree/fix/delete-several-movies)
+  - Deleting several movies with their files stopped at the first folder that couldn't be deleted. The movies after it left the library, but their files stayed on disk.
+  - Each folder is now handled on its own. One that holds another movie, or that can't be deleted, is logged and skipped.
 
 ## Running it
 
