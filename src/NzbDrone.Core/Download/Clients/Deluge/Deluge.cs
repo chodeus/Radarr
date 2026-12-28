@@ -42,16 +42,7 @@ namespace NzbDrone.Core.Download.Clients.Deluge
             if (Settings.MovieImportedCategory.IsNotNullOrWhiteSpace() &&
                 Settings.MovieImportedCategory != Settings.MovieCategory)
             {
-                try
-                {
-                    _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.MovieImportedCategory, Settings);
-                }
-                catch (DownloadClientUnavailableException)
-                {
-                    _logger.Warn("Failed to set torrent post-import label \"{0}\" for {1} in Deluge. Does the label exist?",
-                        Settings.MovieImportedCategory,
-                        downloadClientItem.Title);
-                }
+                _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.MovieImportedCategory, Settings);
             }
         }
 

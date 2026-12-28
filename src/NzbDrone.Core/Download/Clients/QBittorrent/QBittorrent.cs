@@ -60,11 +60,9 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
                 {
                     Proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.MovieImportedCategory, Settings);
                 }
-                catch (DownloadClientException)
+                catch (DownloadClientException ex) when (ex.InnerException is HttpException httpException && httpException.Response.StatusCode is HttpStatusCode.Conflict)
                 {
-                    _logger.Warn("Failed to set post-import torrent label \"{0}\" for {1} in qBittorrent. Does the label exist?",
-                        Settings.MovieImportedCategory,
-                        downloadClientItem.Title);
+                    throw new DownloadClientException("qBittorrent refused to set category \"{0}\". Check that the category exists in qBittorrent.", ex, Settings.MovieImportedCategory);
                 }
             }
         }
