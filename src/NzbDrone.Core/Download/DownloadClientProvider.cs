@@ -11,6 +11,7 @@ namespace NzbDrone.Core.Download
     public interface IProvideDownloadClient
     {
         IDownloadClient GetDownloadClient(DownloadProtocol downloadProtocol, int indexerId = 0, bool filterBlockedClients = false, HashSet<int> tags = null);
+        List<IDownloadClient> GetClientsForGrab(DownloadProtocol downloadProtocol, int indexerId = 0, bool filterBlockedClients = false, HashSet<int> tags = null);
         IEnumerable<IDownloadClient> GetDownloadClients(bool filterBlockedClients = false);
         IDownloadClient Get(int id);
     }
@@ -38,6 +39,26 @@ namespace NzbDrone.Core.Download
 
         public IDownloadClient GetDownloadClient(DownloadProtocol downloadProtocol, int indexerId = 0, bool filterBlockedClients = false, HashSet<int> tags = null)
         {
+            var clients = GetClientsForGrab(downloadProtocol, indexerId, filterBlockedClients, tags);
+
+            // A lone client doesn't use up a turn
+            if (clients.Count < 2)
+            {
+                return clients.FirstOrDefault();
+            }
+
+            var lastId = _lastUsedDownloadClient.Find(downloadProtocol.ToString());
+
+            var provider = clients.FirstOrDefault(v => v.Definition.Id > lastId) ?? clients.First();
+
+            _lastUsedDownloadClient.Set(downloadProtocol.ToString(), provider.Definition.Id);
+
+            return provider;
+        }
+
+        // The clients GetDownloadClient takes turns with
+        public List<IDownloadClient> GetClientsForGrab(DownloadProtocol downloadProtocol, int indexerId = 0, bool filterBlockedClients = false, HashSet<int> tags = null)
+        {
             // Tags aren't required, but download clients with tags should not be picked unless there is at least one matching tag.
             // Defaulting to an empty HashSet ensures this is always checked.
             tags ??= new HashSet<int>();
@@ -47,7 +68,7 @@ namespace NzbDrone.Core.Download
 
             if (!availableProviders.Any())
             {
-                return null;
+                return availableProviders;
             }
 
             var matchingTagsClients = availableProviders.Where(i => i.Definition.Tags.Intersect(tags).Any()).ToList();
@@ -79,7 +100,7 @@ namespace NzbDrone.Core.Download
                         throw new DownloadClientUnavailableException($"Indexer specified download client is not available due to recent failures for {indexer.Name}");
                     }
 
-                    return client;
+                    return new List<IDownloadClient> { client };
                 }
             }
 
@@ -102,17 +123,9 @@ namespace NzbDrone.Core.Download
             }
 
             // Use the first priority clients first
-            availableProviders = availableProviders.GroupBy(v => (v.Definition as DownloadClientDefinition).Priority)
-                                                   .OrderBy(v => v.Key)
-                                                   .First().OrderBy(v => v.Definition.Id).ToList();
-
-            var lastId = _lastUsedDownloadClient.Find(downloadProtocol.ToString());
-
-            var provider = availableProviders.FirstOrDefault(v => v.Definition.Id > lastId) ?? availableProviders.First();
-
-            _lastUsedDownloadClient.Set(downloadProtocol.ToString(), provider.Definition.Id);
-
-            return provider;
+            return availableProviders.GroupBy(v => (v.Definition as DownloadClientDefinition).Priority)
+                                     .OrderBy(v => v.Key)
+                                     .First().OrderBy(v => v.Definition.Id).ToList();
         }
 
         public IEnumerable<IDownloadClient> GetDownloadClients(bool filterBlockedClients = false)

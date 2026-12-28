@@ -123,6 +123,11 @@ namespace Radarr.Api.V3.Indexers
 
                 await _downloadService.DownloadReport(remoteMovie, release.DownloadClientId);
             }
+            catch (DownloadClientRejectedReleaseException ex)
+            {
+                _logger.Info("Couldn't grab {0}: {1}", ex.Release.Title, ex.Message);
+                throw new NzbDroneClientException(HttpStatusCode.Conflict, ex.Message);
+            }
             catch (ReleaseDownloadException ex)
             {
                 _logger.Error(ex, ex.Message);

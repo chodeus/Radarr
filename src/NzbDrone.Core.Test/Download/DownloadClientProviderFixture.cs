@@ -315,6 +315,18 @@ namespace NzbDrone.Core.Test.Download
         }
 
         [Test]
+        public void should_not_use_up_a_turn_when_the_indexer_chooses_the_client()
+        {
+            WithTorrentClient();
+            WithTorrentClient();
+            WithTorrentIndexer(2);
+
+            Subject.GetDownloadClient(DownloadProtocol.Torrent).Definition.Id.Should().Be(1);
+            Subject.GetDownloadClient(DownloadProtocol.Torrent, 1).Definition.Id.Should().Be(2);
+            Subject.GetDownloadClient(DownloadProtocol.Torrent).Definition.Id.Should().Be(2);
+        }
+
+        [Test]
         public void should_fail_to_choose_client_when_indexer_reference_does_not_exist()
         {
             WithUsenetClient();
