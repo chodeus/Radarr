@@ -28,7 +28,7 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.QBittorrentTests
             // An add asks for the API version first
             Mocker.GetMock<IHttpClient>()
                   .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
-                  .Returns<HttpRequest>(r => new HttpResponse(r, new HttpHeader(), r.Url.Path.EndsWith("/app/webapiVersion") ? "2.8.3" : content));
+                  .Returns<HttpRequest>(r => new HttpResponse(r, new HttpHeader(), r.Url.Path.EndsWith("/app/webapiVersion", StringComparison.Ordinal) ? "2.8.3" : content));
         }
 
         [Test]
