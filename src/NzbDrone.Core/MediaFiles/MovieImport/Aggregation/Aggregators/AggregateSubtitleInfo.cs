@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NLog;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Extras.Subtitles;
@@ -37,10 +38,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Aggregation.Aggregators
 
         public SubtitleTitleInfo CleanSubtitleTitleInfo(MovieFile movieFile, string path, string fileNameBeforeRename)
         {
-            var subtitleTitleInfo = LanguageParser.ParseSubtitleLanguageInformation(path);
-
             var movieFileTitle = Path.GetFileNameWithoutExtension(fileNameBeforeRename ?? movieFile.RelativePath);
             var originalMovieFileTitle = Path.GetFileNameWithoutExtension(movieFile.OriginalFilePath) ?? string.Empty;
+
+            var subtitleTitleInfo = LanguageParser.ParseHindiAfterVideoName(path, movieFileTitle, originalMovieFileTitle) ??
+                                    LanguageParser.ParseSubtitleLanguageInformation(path);
 
             if (subtitleTitleInfo.TitleFirst && (movieFileTitle.Contains(subtitleTitleInfo.RawTitle, StringComparison.OrdinalIgnoreCase) || originalMovieFileTitle.Contains(subtitleTitleInfo.RawTitle, StringComparison.OrdinalIgnoreCase)))
             {
@@ -49,7 +51,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Aggregation.Aggregators
                 subtitleTitleInfo = LanguageParser.ParseBasicSubtitle(path);
             }
 
-            var cleanedTags = subtitleTitleInfo.LanguageTags.Where(t => !movieFileTitle.Contains(t, StringComparison.OrdinalIgnoreCase)).ToList();
+            // "hi" is only a tag after a language, so a "hi" in the title doesn't remove it
+            var cleanedTags = subtitleTitleInfo.LanguageTags.Where(t => t == "hi" || !Regex.IsMatch(movieFileTitle, $@"(?<![^\W_]){t}(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToList();
 
             if (cleanedTags.Count != subtitleTitleInfo.LanguageTags.Count)
             {

@@ -1,5 +1,7 @@
+using System.Text;
 using FluentAssertions;
 using NUnit.Framework;
+using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.MovieImport.Aggregation.Aggregators;
 using NzbDrone.Core.Test.Framework;
@@ -29,6 +31,18 @@ namespace NzbDrone.Core.Test.MediaFiles.movieImport.Aggregation.Aggregators
             subtitleTitleInfo.Copy.Should().Be(0);
         }
 
+        [TestCase("White Movie (2020)/White Movie (2020) - [AAC 2.0].mkv", "White Movie (2020) - [AAC 2.0].en.hi.srt", "hi")]
+        [TestCase("Name (2020)/Name (2020) - [AAC 2.0][HI+EN].mkv", "Name (2020) - [AAC 2.0][HI+EN].en.hi.srt", "hi")]
+        [TestCase("Accused (2020)/Accused (2020) - [AAC 2.0].mkv", "Accused (2020) - [AAC 2.0].en.cc.srt", "cc")]
+        public void should_keep_tag_that_does_not_come_from_the_file_name(string relativePath, string path, string tag)
+        {
+            var subtitleTitleInfo = Subject.CleanSubtitleTitleInfo(new MovieFile { RelativePath = relativePath }, path, null);
+
+            subtitleTitleInfo.Language.Should().Be(Language.English);
+            subtitleTitleInfo.LanguageTags.Should().BeEquivalentTo(tag);
+        }
+
+        [TestCase("Default_(2020)/Default_(2020)_[AAC_2.0].mkv", "Default_(2020)_[AAC_2.0].eng.default.ass")]
         [TestCase("Default (2020)/Default (2020) - [AAC 2.0].mkv", "Default (2020) - [AAC 2.0].default.eng.forced.ass")]
         [TestCase("Default (2020)/Default (2020) - [AAC 2.0].mkv", "Default (2020) - [AAC 2.0].eng.default.ass")]
         [TestCase("Default (2020)/Default (2020) - [AAC 2.0].mkv", "Default (2020) - [AAC 2.0].default.eng.testtitle.forced.ass")]
@@ -43,6 +57,32 @@ namespace NzbDrone.Core.Test.MediaFiles.movieImport.Aggregation.Aggregators
             var subtitleTitleInfo = Subject.CleanSubtitleTitleInfo(movieFile, path, null);
 
             subtitleTitleInfo.LanguageTags.Should().NotContain("default");
+        }
+
+        [TestCase("Name (2020)/Name (2020).Hin.Eng.mkv", null, null)]
+        [TestCase("", "Name (2020)/Name (2020).Hin.Eng.mkv", null)]
+        [TestCase("", null, "Name (2020)/Name (2020).Hin.Eng.mkv")]
+        public void should_not_take_the_language_from_the_name_of_the_video(string relativePath, string originalFilePath, string fileNameBeforeRename)
+        {
+            var file = new MovieFile { RelativePath = relativePath, OriginalFilePath = originalFilePath };
+
+            var subtitleTitleInfo = Subject.CleanSubtitleTitleInfo(file, "Name (2020).Hin.Eng.hi.srt", fileNameBeforeRename);
+
+            subtitleTitleInfo.Language.Should().Be(Language.Hindi);
+            subtitleTitleInfo.LanguageTags.Should().BeEmpty();
+        }
+
+        // A name saved on macOS can spell each accent as its own character
+        [TestCase(NormalizationForm.FormD, NormalizationForm.FormC)]
+        [TestCase(NormalizationForm.FormC, NormalizationForm.FormD)]
+        public void should_parse_hindi_after_a_video_name_with_other_accents(NormalizationForm videoForm, NormalizationForm subtitleForm)
+        {
+            const string name = "ガンダム ガンダム ガンダム.Eng";
+            var file = new MovieFile { RelativePath = name.Normalize(videoForm) + ".mkv" };
+
+            var subtitleTitleInfo = Subject.CleanSubtitleTitleInfo(file, name.Normalize(subtitleForm) + ".hi.srt", null);
+
+            subtitleTitleInfo.Language.Should().Be(Language.Hindi);
         }
     }
 }
