@@ -12,6 +12,11 @@
   - Rename to Release Title, a qBittorrent setting that is off by default. While a torrent downloads or its import is blocked, it is renamed to the grabbed release title when that title has a higher quality or custom format score than the torrent's name, or when only that title can be read.
   - The queue and the import then score the name the release was grabbed for, such as one with IMAX or TrueHD in it. Scores stay those of one real name, never the higher of two.
   - A torrent isn't renamed when it has no movie, or when the grabbed title alone doesn't lead to the same one. Files keep their names. It needs qBittorrent 4.1.0 or newer.
+- **Hearing impaired subtitles keep their language** — branch [`fix/hearing-impaired-subtitles`](https://github.com/chodeus/Radarr/tree/fix/hearing-impaired-subtitles)
+  - A subtitle named `Movie.en.hi.srt` (English, hearing impaired) was read as Hindi and renamed to `.hi.srt`. It is now read as English, and a rename keeps `.en.hi`.
+  - `hi` counts as hearing impaired only straight after a language code with the same separator. `Movie.hi.srt` is still Hindi, and so is `hi` straight after the video's own name, also when the subtitle shortens that name.
+  - A tag such as `cc` or `forced` is left out only when the video's own name holds it as a word. It used to be left out for any matching letters, so *Accused* lost `cc`.
+  - Files already renamed to `.hi.srt` keep that name.
 
 ## Running it
 
