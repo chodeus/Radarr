@@ -67,7 +67,7 @@ namespace NzbDrone.Core.Parser
 
         private static readonly Regex HindiSuffixRegex = new Regex($"^([-_. ](?<tags>{SubtitleTags}))*[-_. ]hi([-_. ](?<tags>{SubtitleTags}))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        private static readonly Regex SubtitleLanguageTitleRegex = new Regex($@".+?(\.((?<tags1>{SubtitleTags}|{HearingImpairedTag})|(?<iso_code>[a-z]{{2,3}})))*[-_. ](?<title>[^.]*)(\.((?<tags2>{SubtitleTags}|{HearingImpairedTag})|(?<iso_code>[a-z]{{2,3}})))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex SubtitleLanguageTitleRegex = new Regex($@".+?(\.((?<tags1>{SubtitleTags}|{HearingImpairedTag})|(?<iso_code>[a-z]{{2,3}})))*[-_. ](?<title>(?!({SubtitleTags}|{HearingImpairedTag})(\.|$))[^.]*)(\.((?<tags2>{SubtitleTags}|{HearingImpairedTag})|(?<iso_code>[a-z]{{2,3}})))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private static readonly Regex SubtitleTitleRegex = new Regex(@"^((?<title>.+) - )?(?<copy>(?<!\d+)\d{1,3}(?!\d+))$", RegexOptions.Compiled);
 

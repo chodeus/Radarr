@@ -84,5 +84,18 @@ namespace NzbDrone.Core.Test.MediaFiles.movieImport.Aggregation.Aggregators
 
             subtitleTitleInfo.Language.Should().Be(Language.Hindi);
         }
+
+        [TestCase("Arrival.en.forced.srt", "forced")]
+        [TestCase("Arrival.en.sdh.forced.srt", "sdh forced")]
+        [TestCase("Arrival.en.hi.forced.srt", "hi forced")]
+        [TestCase("Arrival.en.forced.hi.srt", "forced hi")]
+        public void should_not_take_a_tag_for_the_title_after_a_one_word_movie_name(string subtitle, string tags)
+        {
+            var subtitleTitleInfo = Subject.CleanSubtitleTitleInfo(new MovieFile { RelativePath = "Arrival.mkv" }, subtitle, null);
+
+            subtitleTitleInfo.Language.Should().Be(Language.English);
+            subtitleTitleInfo.LanguageTags.Should().BeEquivalentTo(tags.Split(' '));
+            subtitleTitleInfo.RawTitle.Should().BeNull();
+        }
     }
 }
