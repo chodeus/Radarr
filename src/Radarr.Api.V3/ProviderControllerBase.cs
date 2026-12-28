@@ -13,6 +13,7 @@ using NzbDrone.Core.ThingiProvider;
 using NzbDrone.Core.ThingiProvider.Events;
 using NzbDrone.Core.Validation;
 using NzbDrone.SignalR;
+using Radarr.Http.ErrorManagement;
 using Radarr.Http.REST;
 using Radarr.Http.REST.Attributes;
 
@@ -247,6 +248,7 @@ namespace Radarr.Api.V3
 
                 validationFailures.AddRange(definition.Settings.Validate().Errors);
                 validationFailures.AddRange(_providerFactory.Test(definition).Errors);
+                ValidationAnswer.Cleanse(validationFailures);
 
                 result.Add(new ProviderTestAllResult
                 {

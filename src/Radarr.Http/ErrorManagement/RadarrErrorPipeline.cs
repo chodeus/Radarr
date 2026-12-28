@@ -49,6 +49,7 @@ namespace Radarr.Http.ErrorManagement
 
                 response.StatusCode = (int)HttpStatusCode.BadRequest;
                 response.ContentType = "application/json";
+                ValidationAnswer.Cleanse(validationException.Errors);
                 await response.WriteAsync(STJson.ToJson(validationException.Errors));
                 return;
             }
