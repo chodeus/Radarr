@@ -44,6 +44,10 @@
   - Auto-tags are saved alone, keeping a tag edit made meanwhile. A tag that two rules give stays while one of them matches.
   - With "Unmonitor Deleted Movies" on, a movie whose file is missing from disk is unmonitored when its scan ends, and only if the scan found no replacement. Overriding a file in a manual import no longer unmonitors the movie.
   - A movie deleted during a refresh or rename of several is skipped, and the rest go on.
+- **Every error answer leaves without the keys it can carry** — branch [`fix/error-answer-cleanse`](https://github.com/chodeus/Radarr/tree/fix/error-answer-cleanse)
+  - An error answer carried the exception's message and stack trace as they came. A failed indexer test's message holds the request URL with its API key, and a failed download client test's holds the client's URL with its API key or password.
+  - Every answer the error pipeline sends is now cleansed as the log is, and so are the validation answer and Test All's answer, which keep their other fields.
+  - A validation answer no longer sends back the value a check refused when that value is text: it can be a stored password the UI shows as `********`, which no cleanse rule matches. A refused number is still sent, and the UI shows the message either way.
 
 ## Running it
 
