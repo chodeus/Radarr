@@ -6,6 +6,7 @@ using NLog;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.Messaging.Commands;
@@ -101,7 +102,6 @@ namespace NzbDrone.Core.MediaFiles
                     _movieFileMover.MoveMovieFile(movieFile, movie);
 
                     _mediaFileService.Update(movieFile);
-                    _movieService.UpdateMovie(movie);
                     renamed.Add(new RenamedMovieFile
                                 {
                                     MovieFile = movieFile,
@@ -152,14 +152,22 @@ namespace NzbDrone.Core.MediaFiles
         public void Execute(RenameMovieCommand message)
         {
             _logger.Debug("Renaming movie files for selected movie");
-            var moviesToRename = _movieService.GetMovies(message.MovieIds);
 
-            foreach (var movie in moviesToRename)
+            foreach (var movieId in message.MovieIds)
             {
-                var movieFiles = _mediaFileService.GetFilesByMovie(movie.Id);
-                _logger.ProgressInfo("Renaming movie files for {0}", movie.Title);
-                var renamedFiles = RenameFiles(movieFiles, movie);
-                _logger.ProgressInfo("{0} movie files renamed for {1}", renamedFiles.Count, movie.Title);
+                try
+                {
+                    // Read here, not up front: the movies before it can take long
+                    var movie = _movieService.GetMovie(movieId);
+                    var movieFiles = _mediaFileService.GetFilesByMovie(movie.Id);
+                    _logger.ProgressInfo("Renaming movie files for {0}", movie.Title);
+                    var renamedFiles = RenameFiles(movieFiles, movie);
+                    _logger.ProgressInfo("{0} movie files renamed for {1}", renamedFiles.Count, movie.Title);
+                }
+                catch (ModelNotFoundException)
+                {
+                    _logger.Debug("Movie {0} was deleted before its files were renamed, skipping it", movieId);
+                }
             }
 
             _eventAggregator.PublishEvent(new RenameCompletedEvent());
