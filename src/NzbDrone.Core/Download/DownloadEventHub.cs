@@ -12,14 +12,17 @@ namespace NzbDrone.Core.Download
     {
         private readonly IConfigService _configService;
         private readonly IProvideDownloadClient _downloadClientProvider;
+        private readonly IMarkAsImportedService _markAsImportedService;
         private readonly Logger _logger;
 
         public DownloadEventHub(IConfigService configService,
             IProvideDownloadClient downloadClientProvider,
+            IMarkAsImportedService markAsImportedService,
             Logger logger)
         {
             _configService = configService;
             _downloadClientProvider = downloadClientProvider;
+            _markAsImportedService = markAsImportedService;
             _logger = logger;
         }
 
@@ -51,7 +54,7 @@ namespace NzbDrone.Core.Download
             var downloadClient = _downloadClientProvider.Get(trackedDownload.DownloadClient);
             var definition = downloadClient.Definition as DownloadClientDefinition;
 
-            MarkItemAsImported(trackedDownload, downloadClient);
+            _markAsImportedService.Mark(trackedDownload, downloadClient);
 
             if (trackedDownload.DownloadItem.Removed ||
                 !trackedDownload.DownloadItem.CanBeRemoved ||
@@ -99,23 +102,6 @@ namespace NzbDrone.Core.Download
             catch (Exception e)
             {
                 _logger.Error(e, "Couldn't remove item {0} from client {1}", trackedDownload.DownloadItem.Title, downloadClient.Name);
-            }
-        }
-
-        private void MarkItemAsImported(TrackedDownload trackedDownload, IDownloadClient downloadClient)
-        {
-            try
-            {
-                _logger.Debug("[{0}] Marking download as imported from {1}", trackedDownload.DownloadItem.Title, trackedDownload.DownloadItem.DownloadClientInfo.Name);
-                downloadClient.MarkItemAsImported(trackedDownload.DownloadItem);
-            }
-            catch (NotSupportedException e)
-            {
-                _logger.Debug(e.Message);
-            }
-            catch (Exception e)
-            {
-                _logger.Error(e, "Couldn't mark item {0} as imported from client {1}", trackedDownload.DownloadItem.Title, downloadClient.Name);
             }
         }
     }
