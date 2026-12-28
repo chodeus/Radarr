@@ -129,11 +129,11 @@ namespace NzbDrone.Core.MediaFiles
             }
             catch (DirectoryNotFoundException e)
             {
-                _logger.Debug(e, "Folder is already gone after importing: {0}", e.Message);
+                _logger.Debug(e, "Folder is already gone after importing: {0}", directoryInfo.FullName);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                _logger.Warn(e, "Unable to delete folder after importing: {0}", e.Message);
+                _logger.Warn(e, "Unable to delete folder after importing: {0}", directoryInfo.FullName);
             }
         }
 

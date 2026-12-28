@@ -526,5 +526,21 @@ namespace NzbDrone.Core.Test.MediaFiles
 
             ExceptionVerification.ExpectedWarns(warnings);
         }
+
+        [Test]
+        public void should_name_the_folder_that_stays_behind()
+        {
+            GivenValidMovie();
+            GivenSuccessfulImport();
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.DeleteFolder(It.IsAny<string>(), true))
+                  .Throws(new UnauthorizedAccessException());
+
+            Subject.ProcessPath(_droneFactory, ImportMode.Move, _trackedDownload.RemoteMovie.Movie, _trackedDownload.DownloadItem);
+
+            ExceptionVerification.AssertWarnContains(_droneFactory);
+            ExceptionVerification.ExpectedWarns(1);
+        }
     }
 }
