@@ -28,6 +28,9 @@
 - **Deleting several movies deletes all their files** — branch [`fix/delete-several-movies`](https://github.com/chodeus/Radarr/tree/fix/delete-several-movies)
   - Deleting several movies with their files stopped at the first folder that couldn't be deleted. The movies after it left the library, but their files stayed on disk.
   - Each folder is now handled on its own. One that holds another movie, or that can't be deleted, is logged and skipped.
+- **An import finishes when its download folder can't be deleted** — branch [`fix/import-folder-delete`](https://github.com/chodeus/Radarr/tree/fix/import-folder-delete)
+  - When the download folder couldn't be deleted after an import (no permission), the error ended the import. The file was in place, but the download wasn't marked as imported.
+  - The import now finishes, and a warning in the log names the folder that stayed behind. This holds for automatic and manual imports.
 
 ## Running it
 
