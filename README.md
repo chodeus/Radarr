@@ -17,6 +17,10 @@
   - `hi` counts as hearing impaired only straight after a language code with the same separator. `Movie.hi.srt` is still Hindi, and so is `hi` straight after the video's own name, also when the subtitle shortens that name.
   - A tag such as `cc` or `forced` is left out only when the video's own name holds it as a word. It used to be left out for any matching letters, so *Accused* lost `cc`.
   - Files already renamed to `.hi.srt` keep that name.
+- **A release that names two editions keeps both** — branch [`fix/several-editions`](https://github.com/chodeus/Radarr/tree/fix/several-editions)
+  - "Unrated Director's Cut" was read as "Unrated" only. File names and custom formats that match an edition now see all of it.
+  - Only editions that follow each other are joined. A second one further along the name is still ignored.
+  - When the edition stands before the year, no part of it stays in the movie title.
 
 ## Running it
 
