@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using NLog;
 using NzbDrone.Common.Disk;
@@ -96,34 +98,41 @@ namespace NzbDrone.Core.MediaFiles
 
                 foreach (var movie in message.Movies)
                 {
-                    foreach (var s in allMovies)
+                    try
                     {
-                        if (s.Key == movie.Id)
+                        if (!IsUsedByAnotherMovie(movie, allMovies) && _diskProvider.FolderExists(movie.Path))
                         {
-                            continue;
-                        }
-
-                        if (movie.Path.IsParentPath(s.Value))
-                        {
-                            _logger.Error("Movie path: '{0}' is a parent of another movie, not deleting files.", movie.Path);
-                            return;
-                        }
-
-                        if (movie.Path.PathEquals(s.Value))
-                        {
-                            _logger.Error("Movie path: '{0}' is the same as another movie, not deleting files.", movie.Path);
-                            return;
+                            _recycleBinProvider.DeleteFolder(movie.Path);
                         }
                     }
-
-                    if (_diskProvider.FolderExists(movie.Path))
+                    catch (Exception e)
                     {
-                        _recycleBinProvider.DeleteFolder(movie.Path);
+                        _logger.Error(e, "Unable to delete movie folder: '{0}'", movie.Path);
                     }
                 }
 
                 _eventAggregator.PublishEvent(new DeleteCompletedEvent());
             }
+        }
+
+        private bool IsUsedByAnotherMovie(Movie movie, Dictionary<int, string> allMovies)
+        {
+            foreach (var other in allMovies.Where(m => m.Key != movie.Id))
+            {
+                if (movie.Path.IsParentPath(other.Value))
+                {
+                    _logger.Error("Movie path: '{0}' is a parent of another movie, not deleting files.", movie.Path);
+                    return true;
+                }
+
+                if (movie.Path.PathEquals(other.Value))
+                {
+                    _logger.Error("Movie path: '{0}' is the same as another movie, not deleting files.", movie.Path);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         [EventHandleOrder(EventHandleOrder.Last)]
