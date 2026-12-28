@@ -4,7 +4,10 @@
 
 ## What it adds to Radarr develop
 
-Nothing yet: the first two changes are in review.
+- **The same release isn't grabbed twice** — branch [`fix/same-release-regrab`](https://github.com/chodeus/Radarr/tree/fix/same-release-regrab)
+  - A queued download is scored from its torrent name. When that name lacks what the grabbed title had, such as Atmos or HDR10+, the same release from another feed used to pass as an upgrade and be grabbed again while the first was still downloading.
+  - A release is now refused while a download with the same torrent hash, or the same title as its torrent name or grabbed title, is in the queue. Case, separators and a file extension are ignored. Scores are unchanged.
+  - A release is also refused when the movie's current file was imported from it. Deleting that file, or losing it from disk, allows it again.
 
 ## Running it
 
