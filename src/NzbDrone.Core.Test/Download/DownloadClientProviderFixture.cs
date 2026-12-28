@@ -325,5 +325,15 @@ namespace NzbDrone.Core.Test.Download
 
             Assert.Throws<DownloadClientUnavailableException>(() => Subject.GetDownloadClient(DownloadProtocol.Torrent, 1));
         }
+
+        [Test]
+        public void should_find_an_available_client_by_id_and_none_for_a_client_that_is_not_available()
+        {
+            WithUsenetClient();
+            var torrentClient = WithTorrentClient();
+
+            Subject.Find(2).Should().BeSameAs(torrentClient.Object);
+            Subject.Find(3).Should().BeNull();
+        }
     }
 }
