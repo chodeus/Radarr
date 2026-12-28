@@ -57,8 +57,10 @@ export const defaultState = {
     error: null,
     items: [],
     isGrabbing: false,
+    grabbingIds: [],
     grabError: null,
     isRemoving: false,
+    removingIds: [],
     removeError: null,
 
     columns: [
@@ -305,6 +307,15 @@ function getQueueItemTitle(getState, id) {
   return getState().queue.paged.items.find((item) => item.id === id)?.title;
 }
 
+// Kept beside the items, as a queue reload replaces those while an action still runs
+function addBusyIds(getState, key, ids) {
+  return set({ section: paged, [key]: [...getState().queue.paged[key], ...ids] });
+}
+
+function removeBusyIds(getState, key, ids) {
+  return set({ section: paged, [key]: _.difference(getState().queue.paged[key], ids) });
+}
+
 // 409 names the items that failed: the others were grabbed or removed
 function refetchAfterPartialFailure(dispatch, xhr) {
   if (xhr.status === 409) {
@@ -355,7 +366,7 @@ export const actionHandlers = handleThunks({
     const title = getQueueItemTitle(getState, id);
 
     dispatch(batchActions([
-      updateItem({ section: paged, id, updateOnly: true, isGrabbing: true }),
+      addBusyIds(getState, 'grabbingIds', [id]),
       set({ section: paged, grabError: null })
     ]));
 
@@ -365,19 +376,14 @@ export const actionHandlers = handleThunks({
     }).request;
 
     promise.done((data) => {
-      dispatch(updateItem({ section: paged, id, updateOnly: true, isGrabbing: false }));
+      dispatch(removeBusyIds(getState, 'grabbingIds', [id]));
       dispatch(fetchQueue());
     });
 
     promise.fail((xhr) => {
       dispatch(batchActions([
-        updateItem({
-          section: paged,
-          id,
-          updateOnly: true,
-          isGrabbing: false,
-          grabError: xhr
-        }),
+        removeBusyIds(getState, 'grabbingIds', [id]),
+        updateItem({ section: paged, id, updateOnly: true, grabError: xhr }),
 
         set({
           section: paged,
@@ -391,14 +397,7 @@ export const actionHandlers = handleThunks({
     const ids = payload.ids;
 
     dispatch(batchActions([
-      ...ids.map((id) => {
-        return updateItem({
-          section: paged,
-          id,
-          updateOnly: true,
-          isGrabbing: true
-        });
-      }),
+      addBusyIds(getState, 'grabbingIds', ids),
 
       set({
         section: paged,
@@ -418,14 +417,10 @@ export const actionHandlers = handleThunks({
       dispatch(fetchQueue());
 
       dispatch(batchActions([
+        removeBusyIds(getState, 'grabbingIds', ids),
+
         ...ids.map((id) => {
-          return updateItem({
-            section: paged,
-            id,
-            updateOnly: true,
-            isGrabbing: false,
-            grabError: null
-          });
+          return updateItem({ section: paged, id, updateOnly: true, grabError: null });
         }),
 
         set({
@@ -437,14 +432,10 @@ export const actionHandlers = handleThunks({
 
     promise.fail((xhr) => {
       dispatch(batchActions([
+        removeBusyIds(getState, 'grabbingIds', ids),
+
         ...ids.map((id) => {
-          return updateItem({
-            section: paged,
-            id,
-            updateOnly: true,
-            isGrabbing: false,
-            grabError: null
-          });
+          return updateItem({ section: paged, id, updateOnly: true, grabError: null });
         }),
 
         set({
@@ -470,7 +461,7 @@ export const actionHandlers = handleThunks({
     const title = getQueueItemTitle(getState, id);
 
     dispatch(batchActions([
-      updateItem({ section: paged, id, updateOnly: true, isRemoving: true }),
+      addBusyIds(getState, 'removingIds', [id]),
       set({ section: paged, removeError: null })
     ]));
 
@@ -480,12 +471,13 @@ export const actionHandlers = handleThunks({
     }).request;
 
     promise.done((data) => {
+      dispatch(removeBusyIds(getState, 'removingIds', [id]));
       dispatch(fetchQueue());
     });
 
     promise.fail((xhr) => {
       dispatch(batchActions([
-        updateItem({ section: paged, id, updateOnly: true, isRemoving: false }),
+        removeBusyIds(getState, 'removingIds', [id]),
 
         set({
           section: paged,
@@ -505,14 +497,7 @@ export const actionHandlers = handleThunks({
     } = payload;
 
     dispatch(batchActions([
-      ...ids.map((id) => {
-        return updateItem({
-          section: paged,
-          id,
-          updateOnly: true,
-          isRemoving: true
-        });
-      }),
+      addBusyIds(getState, 'removingIds', ids),
 
       set({ section: paged, isRemoving: true, removeError: null })
     ]));
@@ -529,19 +514,15 @@ export const actionHandlers = handleThunks({
       // Don't use batchActions with thunks
       dispatch(fetchQueue());
 
-      dispatch(set({ section: paged, isRemoving: false }));
+      dispatch(batchActions([
+        removeBusyIds(getState, 'removingIds', ids),
+        set({ section: paged, isRemoving: false })
+      ]));
     });
 
     promise.fail((xhr) => {
       dispatch(batchActions([
-        ...ids.map((id) => {
-          return updateItem({
-            section: paged,
-            id,
-            updateOnly: true,
-            isRemoving: false
-          });
-        }),
+        removeBusyIds(getState, 'removingIds', ids),
 
         set({
           section: paged,

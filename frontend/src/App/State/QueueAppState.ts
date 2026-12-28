@@ -26,8 +26,10 @@ export interface QueuePagedAppState
     PagedAppSectionState,
     TableAppSectionState {
   isGrabbing: boolean;
+  grabbingIds: number[];
   grabError: string | null;
   isRemoving: boolean;
+  removingIds: number[];
   removeError: string | null;
 }
 

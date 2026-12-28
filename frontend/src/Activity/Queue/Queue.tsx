@@ -1,3 +1,4 @@
+import { difference } from 'lodash';
 import React, {
   ReactElement,
   useCallback,
@@ -77,8 +78,10 @@ function Queue() {
     totalPages,
     totalRecords,
     isGrabbing,
+    grabbingIds,
     grabError,
     isRemoving,
+    removingIds,
     removeError,
   } = useSelector((state: AppState) => state.queue.paged);
 
@@ -98,9 +101,10 @@ function Queue() {
   const [selectState, setSelectState] = useSelectState();
   const { allSelected, allUnselected, selectedState } = selectState;
 
+  // Without the rows still being grabbed or removed, which would be sent or removed twice
   const selectedIds = useMemo(() => {
-    return getSelectedIds(selectedState);
-  }, [selectedState]);
+    return difference(getSelectedIds(selectedState), grabbingIds, removingIds);
+  }, [selectedState, grabbingIds, removingIds]);
 
   const pendingSelectedIds = useMemo(() => {
     return items
@@ -284,6 +288,8 @@ function Queue() {
                       isSelected={selectedState[item.id]}
                       columns={columns}
                       {...item}
+                      isGrabbing={grabbingIds.includes(item.id)}
+                      isRemoving={removingIds.includes(item.id)}
                       onSelectedChange={handleSelectedChange}
                       onQueueRowModalOpenOrClose={
                         handleQueueRowModalOpenOrClose
