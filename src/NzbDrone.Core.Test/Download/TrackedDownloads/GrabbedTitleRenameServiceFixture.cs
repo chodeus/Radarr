@@ -12,6 +12,7 @@ using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.History;
 using NzbDrone.Core.Indexers;
+using NzbDrone.Core.Indexers.Torznab;
 using NzbDrone.Core.IndexerSearch.Definitions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Movies;
@@ -182,6 +183,23 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Refresh(trackedDownload);
 
             VerifyRenamed(Times.Once());
+        }
+
+        [Test]
+        public void should_count_the_languages_of_an_indexer_known_only_by_name()
+        {
+            GivenFormat(2000, new LanguageSpecification { Value = Language.French.Id });
+
+            Mocker.GetMock<IIndexerFactory>()
+                  .Setup(f => f.FindByName("Indexer"))
+                  .Returns(new IndexerDefinition { Settings = new TorznabSettings { MultiLanguages = new List<int> { Language.French.Id } } });
+
+            var trackedDownload = GivenTrackedDownload("Movie.Title.2018.MULTi.1080p.WEB-DL.DDP5.1.H.264-Group");
+            trackedDownload.RemoteMovie.Release = new ReleaseInfo { Indexer = "Indexer" };
+
+            Refresh(trackedDownload);
+
+            VerifyRenamed(Times.Never());
         }
 
         [Test]

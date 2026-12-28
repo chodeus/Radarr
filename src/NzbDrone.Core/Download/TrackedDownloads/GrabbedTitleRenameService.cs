@@ -141,6 +141,7 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                 Release = new ReleaseInfo
                 {
                     Title = movieInfo.ReleaseTitle,
+                    Indexer = release?.Indexer,
                     IndexerId = release?.IndexerId ?? 0,
                     IndexerFlags = release?.IndexerFlags ?? 0
                 }
