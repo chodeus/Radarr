@@ -271,7 +271,8 @@ namespace NzbDrone.Core.Test.MovieTests
             });
             GivenAutoTag(5);
 
-            Assert.Throws<InvalidOperationException>(RefreshTheMovie);
+            Assert.Throws<CommandFailedException>(RefreshTheMovie)
+                  .Message.Should().Be("Couldn't refresh the movie, check the log for details");
 
             Stored(_movie).Path.Should().Be(_newPath);
             VerifyScannedOnlyAt(_newPath);
@@ -355,6 +356,63 @@ namespace NzbDrone.Core.Test.MovieTests
             AllStoredModels.Should().ContainSingle();
             Stored(_otherMovie).Tags.Should().BeEquivalentTo(new[] { 5 });
             Mocker.GetMock<IEventAggregator>().Verify(v => v.PublishEvent(It.IsAny<MovieRefreshCompleteEvent>()), Times.Once());
+        }
+
+        [Test]
+        public void should_refresh_the_other_selected_movies_when_a_lookup_fails()
+        {
+            GivenLookup(() => throw new InvalidOperationException("lookup failed"));
+            GivenAutoTag(5);
+
+            var command = new RefreshMovieCommand(new List<int> { _movie.Id, _otherMovie.Id });
+
+            Subject.Invoking(s => s.Execute(command))
+                   .Should().Throw<CommandFailedException>()
+                   .WithMessage("Couldn't refresh 1 of 2 movies, check the log for details")
+                   .WithInnerException<InvalidOperationException>();
+
+            Stored(_movie).MovieMetadata.Value.Title.Should().Be("Old Title");
+            Stored(_movie).Tags.Should().BeEquivalentTo(new[] { 5 });
+            Stored(_otherMovie).MovieMetadata.Value.Title.Should().Be("New Title");
+            Stored(_otherMovie).Tags.Should().BeEquivalentTo(new[] { 5 });
+            Mocker.GetMock<IEventAggregator>().Verify(v => v.PublishEvent(It.IsAny<MovieRefreshCompleteEvent>()), Times.Once());
+
+            ExceptionVerification.ExpectedErrors(1);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void should_refresh_the_other_movies_when_the_tags_of_one_fail(bool selected)
+        {
+            GivenLookup();
+            GivenAutoTag(5, () => throw new InvalidOperationException("tagging failed"));
+
+            if (selected)
+            {
+                Subject.Execute(new RefreshMovieCommand(new List<int> { _movie.Id, _otherMovie.Id }));
+            }
+            else
+            {
+                RefreshAllMovies();
+            }
+
+            Stored(_movie).Tags.Should().BeEmpty();
+            Stored(_otherMovie).Tags.Should().BeEquivalentTo(new[] { 5 });
+            Mocker.GetMock<IDiskScanService>().Verify(v => v.Scan(It.Is<Movie>(m => m.Id == _movie.Id)), Times.Once());
+
+            ExceptionVerification.ExpectedErrors(1);
+        }
+
+        [Test]
+        public void should_not_fail_the_refresh_when_a_selected_movie_is_no_longer_on_tmdb()
+        {
+            GivenLookup(() => throw new MovieNotFoundException(1));
+
+            Subject.Execute(new RefreshMovieCommand(new List<int> { _movie.Id, _otherMovie.Id }));
+
+            Stored(_otherMovie).MovieMetadata.Value.Title.Should().Be("New Title");
+
+            ExceptionVerification.ExpectedErrors(1);
         }
 
         private void GivenRename(Action duringTheFirst)

@@ -212,7 +212,16 @@ namespace NzbDrone.Core.Movies
         {
             try
             {
-                UpdateTags(_movieService.GetMovie(movieId), isNew);
+                var movie = _movieService.GetMovie(movieId);
+
+                try
+                {
+                    UpdateTags(movie, isNew);
+                }
+                catch (Exception e) when (e is not ModelNotFoundException)
+                {
+                    _logger.Error(e, "Couldn't update tags for {0}", movie);
+                }
 
                 // The folder can change while the tags are worked out, and scanning a path that's gone drops the movie file
                 RescanMovie(_movieService.GetMovie(movieId), isNew, trigger);
@@ -256,6 +265,9 @@ namespace NzbDrone.Core.Movies
         {
             var trigger = message.Trigger;
             var isNew = message.IsNewMovie;
+            var failedMovies = 0;
+            Exception lastError = null;
+
             _eventAggregator.PublishEvent(new MovieRefreshStartingEvent(message.Trigger == CommandTrigger.Manual));
 
             if (message.MovieIds.Any())
@@ -268,22 +280,25 @@ namespace NzbDrone.Core.Movies
                     {
                         movie = _movieService.GetMovie(movieId);
                         RefreshMovieInfo(movieId);
-                        UpdateTagsAndRescan(movieId, isNew, trigger);
                     }
                     catch (ModelNotFoundException)
                     {
                         _logger.Debug("Movie {0} was deleted, skipping its refresh", movieId);
+                        continue;
                     }
                     catch (MovieNotFoundException)
                     {
                         _logger.Error("Movie '{0}' (TMDb {1}) was not found, it may have been removed from The Movie Database.", movie.Title, movie.TmdbId);
+                        continue;
                     }
                     catch (Exception e)
                     {
                         _logger.Error(e, "Couldn't refresh info for {0}", movie);
-                        UpdateTagsAndRescan(movieId, isNew, trigger);
-                        throw;
+                        failedMovies++;
+                        lastError = e;
                     }
+
+                    UpdateTagsAndRescan(movieId, isNew, trigger);
                 }
             }
             else
@@ -332,6 +347,13 @@ namespace NzbDrone.Core.Movies
             }
 
             _eventAggregator.PublishEvent(new MovieRefreshCompleteEvent());
+
+            if (failedMovies > 0)
+            {
+                var failed = message.MovieIds.Count == 1 ? "the movie" : $"{failedMovies} of {message.MovieIds.Count} movies";
+
+                throw new CommandFailedException($"Couldn't refresh {failed}, check the log for details", lastError);
+            }
         }
     }
 }
