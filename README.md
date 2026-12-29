@@ -65,6 +65,9 @@
   - When the post-import category change fails after an automatic import, Radarr now logs a warning with the client's message and tries again as the download client answers later queue refreshes, up to 5 times. After the 5th failed retry it logs an error naming the download and the client, saying to set its post-import category or tags by hand.
   - A refresh the client doesn't answer neither retries nor uses up a retry. A download is dropped from the retries, with an Info line saying why, when the client no longer lists it, it was grabbed again, or the client no longer has a post-import category or tags.
   - The retries are kept in memory, so a restart forgets them.
+- **Refreshing several movies goes on when one of them fails** — branch [`fix/refresh-several-movies`](https://github.com/chodeus/Radarr/tree/fix/refresh-several-movies), built on `fix/refresh-keeps-concurrent-changes`
+  - Refreshing selected movies stopped at the first one whose lookup failed, and the movies after it were never refreshed. The refresh now goes on, logs each failure with its movie, and ends as failed with the number of movies it couldn't refresh.
+  - An error while updating one movie's tags no longer stops the movies after it, in a full refresh too. It is logged, and the movie is still rescanned.
 
 ## Running it
 
