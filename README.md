@@ -56,6 +56,11 @@
   - Grab Selected sends only the selected pending releases, and is enabled for one waiting for its download client as well as a delayed one.
   - A row still being grabbed or removed is left out of Grab Selected and Remove Selected, so it isn't sent or removed twice, and keeps its spinner when the queue reloads.
   - The queue reloads after a grab of one row, and after a bulk action that failed for some items.
+- **A category change the download client never made is no longer reported as made** — branch [`fix/post-import-category-failure`](https://github.com/chodeus/Radarr/tree/fix/post-import-category-failure), built on `fix/bulk-queue-actions`
+  - After an import, Radarr moves a torrent to the client's post-import category. qBittorrent, Deluge, rTorrent and Transmission caught a failed move and logged a warning, so the queue's "Change category" action stopped tracking the download and reported success though the client never changed it.
+  - "Change category" now answers with the client's error and keeps the download in the queue. After an automatic import, the failure is logged as an error with the client's message.
+  - When qBittorrent refuses the category (409, for a category it doesn't have), the error says "Check that the category exists in qBittorrent." Its API v1 proxy falls back to `setLabel` only when `setCategory` doesn't exist (404).
+  - rTorrent pushes its post-import view before the label, so a failed label doesn't skip the view. Transmission keeps the post-import label when it differs from the category only by case.
 
 ## Running it
 
