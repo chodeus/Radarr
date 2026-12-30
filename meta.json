@@ -4,14 +4,14 @@
   "pr_shas": "eaf8966cbd7fb7ff15687c7430ef8726e8a2a1c2 935f575be03f15f1ce84454fc98eb7fd94969855 8526ac8a1116cc57cd3ed25e07bff3fa21552514 151e804dc0f6ae46cedf436076e09cb8aad6a026 062d85ea6a7aed31765ea250e1f9d6e85132933d c6f77a065fd0a52fb525f99f162f9ede68193660 06094738442884590f2e83187b7854241d8f1820 1950755f7036de8308c07d92b4b0944b6d210f5f 6232d1e991767dcfaafec316af3acb52ebead664 2542d6d0c4d89aff8b991eb0367e1e16492e715e b9ee95990bcaf26ce469242e08f0d2a74c3362d0 a9b536090864daaa125cdb36455049fff5a81343 4048fd3d4fbb89d52161d72113aa0383114e7405 d84e853540bc87cbc1236229b1721a45a5aac48d 328ec5754d0efb0bd1e3f17dc091ad61ed90e848 06dd9dcc2a237875d8c017ab8537da5b0acc8834",
   "radarr_branch": "develop",
   "radarr_repo": "Radarr/Radarr",
-  "radarr_sha": "214e453efb4a88e269bf61332b511b98c760efba",
+  "radarr_sha": "fb6a7a5e2287d63961cdd2ec658f748c7908b7c1",
   "radarr_sha__command": "git ls-remote --exit-code \"https://github.com/$(jq -re '.radarr_repo' < meta.json).git\" \"refs/heads/$(jq -re '.radarr_branch' < meta.json)\" | cut -f1",
   "test_url": "http://localhost:7878/system/status",
-  "upstream_digest": "sha256:d86d3fa24eb627cab50c9cf68cc191583d998103a3a1d84a76ba8283804511c1",
+  "upstream_digest": "sha256:a3cb2d19337ea7b42da13dafafd07161c7813f03b831f0a8394cbeba492ba3eb",
   "upstream_digest__command": "docker buildx imagetools inspect \"$(jq -re '.upstream_image' < meta.json):$(jq -re '.upstream_tag' < meta.json)\" --format '{{json .Manifest}}' | jq -re '.digest | select(test(\"^sha256:[0-9a-f]{64}$\"))'",
   "upstream_image": "ghcr.io/chodeus/base",
   "upstream_tag": "latest",
-  "version": "7.2.1-214e453-d4dee15",
+  "version": "7.2.1-fb6a7a5-d4dee15",
   "version__command": "radarr_sha=$(jq -re '.radarr_sha' < meta.json) && pr=$(jq -re '.pr_shas' < meta.json | git hash-object --stdin) && major=$(curl -fsSL \"https://raw.githubusercontent.com/$(jq -re '.radarr_repo' < meta.json)/${radarr_sha}/azure-pipelines.yml\" | sed -n \"s/^ *majorVersion: '\\([0-9.]*\\)'.*/\\1/p\") && test -n \"${major}\" && echo \"${major}-${radarr_sha:0:7}-${pr:0:7}\"",
   "version_branch": "develop"
 }
